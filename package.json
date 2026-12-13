@@ -9,6 +9,7 @@
   "scripts": {
     "dev:api": "npm run dev -w @stock-pymes/api",
     "dev:web": "npm run dev -w @stock-pymes/web",
+    "build": "npm run build:web",
     "build:web": "npm run build -w @stock-pymes/web",
     "lint:web": "npm run lint -w @stock-pymes/web",
     "test": "npm test -w @stock-pymes/api",
@@ -29,5 +30,9 @@
   },
   "devDependencies": {
     "prisma": "^6.19.3"
+  },
+  "overrides": {
+    "deepmerge-ts": "8.0.2",
+    "effect": "3.22.6"
   }
 }
