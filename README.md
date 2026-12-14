@@ -202,12 +202,12 @@ recargar la página: el JWT se guarda en `localStorage` y se valida con
 `GET /api/auth/me`.
 
 La página de registro (`/register`) solo crea cuentas `CLIENT` (envía siempre
-`role: "CLIENT"`). No se ofrece el alta de cuentas de farmacia: así nadie puede
-vincularse a una farmacia ajena. Esas cuentas las crea un administrador tras
-verificar la farmacia (endpoint `POST /api/pharmacies/:id/users`, en la rama
-`fix/test-incidents`; su pantalla está prevista en el Sprint 14). Para probar el
-panel de farmacia en local, crea la cuenta con ese endpoint o con
-`docs/requests.http`.
+`role: "CLIENT"`). Las farmacias se registran en `/register/pharmacy`: rellenan
+los datos de la farmacia y de la persona responsable y eligen su propia
+contraseña, de modo que nadie más la conoce. La farmacia queda en estado
+`PENDING` y no puede iniciar sesión hasta que un administrador la aprueba desde
+`/admin/pharmacies`. El administrador no crea farmacias ni cuentas: solo las
+aprueba o las rechaza. Para probar el flujo en local usa `docs/requests.http`.
 
 Para no tener que registrar cuentas a mano, ejecuta `npm run db:demo`: crea
 clientes y usuarios de farmacia con contraseñas conocidas. La tabla de cuentas
@@ -243,13 +243,12 @@ Base de la API:
 |---|---|---|
 | GET | `/api/health` | Comprueba el estado del servicio |
 | POST | `/api/auth/register` | Registro público de usuario `CLIENT` |
+| POST | `/api/auth/register-pharmacy` | Registro público de una farmacia y su cuenta `PHARMACY`; queda `PENDING` y no devuelve token |
 | POST | `/api/auth/login` | Login y emisión del JWT |
 | GET | `/api/auth/me` | Usuario autenticado (requiere `Bearer`) |
 | GET | `/api/pharmacies` | Listado de farmacias (filtro opcional `?status=PENDING|APPROVED|REJECTED`) |
 | GET | `/api/pharmacies/:id` | Detalle de una farmacia |
-| POST | `/api/pharmacies` | Registra una nueva farmacia (requiere rol `ADMIN`) |
-| PATCH | `/api/pharmacies/:id` | Actualiza una farmacia, p. ej. su `status` (requiere rol `ADMIN`) |
-| POST | `/api/pharmacies/:id/users` | Crea una cuenta `PHARMACY` vinculada a la farmacia (requiere rol `ADMIN`) |
+| PATCH | `/api/pharmacies/:id` | Actualiza una farmacia, p. ej. su `status` para aprobarla o rechazarla (requiere rol `ADMIN`) |
 | GET | `/api/products` | Catálogo de productos (filtros `q`, `ean` y `categoryId`); cada producto incluye `category { id, name }` |
 | GET | `/api/inventory` | Inventario de la farmacia autenticada (rol `PHARMACY` o `ADMIN`) |
 | PUT | `/api/inventory` | Crea o actualiza stock y precio (rol `PHARMACY`) |
@@ -275,7 +274,7 @@ curl -X POST http://localhost:3000/api/auth/register \
   }'
 ```
 
-El registro público solo crea cuentas `CLIENT`. Las cuentas `PHARMACY` las crea un administrador con `POST /api/pharmacies/:id/users`, para que nadie pueda reclamar una farmacia ajena. El rol `ADMIN` no se puede crear desde el registro.
+`/api/auth/register` solo crea cuentas `CLIENT`. Las farmacias se registran con `POST /api/auth/register-pharmacy`, que crea a la vez la farmacia (siempre `PENDING`) y su cuenta `PHARMACY` con la contraseña que elige la propia farmacia. Mientras la farmacia no esté `APPROVED`, el login y `GET /api/auth/me` responden 403 (`Pharmacy pending approval` o `Pharmacy registration was rejected`). El rol `ADMIN` no se puede crear desde el registro.
 
 Login:
 
@@ -643,7 +642,7 @@ Representa a los usuarios de la plataforma.
 | `createdAt` | Fecha de creación. |
 | `updatedAt` | Fecha de actualización. |
 
-La relación entre `User` y `Pharmacy` es opcional: una farmacia puede estar asociada a varios usuarios y un usuario puede no tener farmacia. Las cuentas `PHARMACY` (con `pharmacyId`) las crea un administrador mediante `POST /api/pharmacies/:id/users`; el rol `ADMIN` se crea mediante el script `db:admin`.
+La relación entre `User` y `Pharmacy` es opcional: una farmacia puede estar asociada a varios usuarios y un usuario puede no tener farmacia. Las cuentas `PHARMACY` (con `pharmacyId`) se crean junto con su farmacia mediante `POST /api/auth/register-pharmacy` y solo pueden usarse cuando un administrador aprueba la farmacia; el rol `ADMIN` se crea mediante el script `db:admin`.
 
 ### Category
 

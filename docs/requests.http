@@ -23,28 +23,32 @@ Content-Type: application/json
 GET {{baseUrl}}/auth/me
 Authorization: Bearer {{loginAdmin.response.body.token}}
 
-### 3. Crear farmacia (solo ADMIN)
-# @name crearFarmacia
-POST {{baseUrl}}/pharmacies
-Authorization: Bearer {{loginAdmin.response.body.token}}
+### 3. Registro de farmacia (público). Queda PENDING y no devuelve token
+# La farmacia elige su propia contraseña: el administrador nunca la conoce.
+# @name registroFarmacia
+POST {{baseUrl}}/auth/register-pharmacy
 Content-Type: application/json
 
 {
-  "name": "Farmacia Demo HTTP",
-  "address": "Calle Mayor 1",
-  "cp": "28001"
+  "user": {
+    "email": "{{pharmacyEmail}}",
+    "password": "{{pharmacyPassword}}",
+    "name": "Farmacéutico Demo"
+  },
+  "pharmacy": {
+    "name": "Farmacia Demo HTTP",
+    "address": "Calle Mayor 1",
+    "cp": "28001"
+  }
 }
 
-### 4. Crear cuenta PHARMACY vinculada a la farmacia anterior (solo ADMIN)
-# El registro público ya no admite role PHARMACY (responde 403).
-POST {{baseUrl}}/pharmacies/{{crearFarmacia.response.body.id}}/users
+### 4. Aprobar la farmacia (solo ADMIN). Antes de esto el login responde 403
+PATCH {{baseUrl}}/pharmacies/{{registroFarmacia.response.body.user.pharmacyId}}
 Authorization: Bearer {{loginAdmin.response.body.token}}
 Content-Type: application/json
 
 {
-  "email": "{{pharmacyEmail}}",
-  "password": "{{pharmacyPassword}}",
-  "name": "Farmacéutico Demo"
+  "status": "APPROVED"
 }
 
 ### 5. Login PHARMACY
@@ -115,10 +119,10 @@ Authorization: Bearer {{loginClient.response.body.token}}
 
 ### 13. Detalle de farmacia
 # @name detalleFarmacia
-GET {{baseUrl}}/pharmacies/{{crearFarmacia.response.body.id}}
+GET {{baseUrl}}/pharmacies/{{registroFarmacia.response.body.user.pharmacyId}}
 
 ### 14. Aprobar farmacia (ADMIN)
-PATCH {{baseUrl}}/pharmacies/{{crearFarmacia.response.body.id}}
+PATCH {{baseUrl}}/pharmacies/{{registroFarmacia.response.body.user.pharmacyId}}
 Authorization: Bearer {{loginAdmin.response.body.token}}
 Content-Type: application/json
 

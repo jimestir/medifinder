@@ -69,6 +69,8 @@ Configurar el directorio raíz como `apps/web` y definir `VITE_API_URL` con la U
 
 ## Creación de cuentas PHARMACY
 
-El endpoint `POST /api/pharmacies/:id/users` ya está disponible en la API (rol
-ADMIN). La interfaz de alta desde `AdminPharmaciesPage` sigue pendiente como
-parte del Sprint 14.
+Las farmacias se registran por su cuenta en `/register/pharmacy`
+(`POST /api/auth/register-pharmacy`) y quedan `PENDING`. El administrador solo
+las aprueba o rechaza desde `/admin/pharmacies`; ya no puede crear farmacias ni
+cuentas, así que nunca conoce sus contraseñas. Comprobar que el login de una
+farmacia pendiente o rechazada muestra el aviso correspondiente.
