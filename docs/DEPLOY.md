@@ -3,18 +3,17 @@
 ## Arquitectura actual
 
 ```text
-Cliente web (Vercel) -> API en Render -> PostgreSQL en Render
+Cliente web (AWS Amplify) -> API en Render -> PostgreSQL en Render
 ```
 
 El repositorio contiene el backend (`apps/api`) y el frontend (`apps/web`). Este
-documento cubre el despliegue de la API; el frontend se despliega en Vercel con
-`apps/web/vercel.json` (ver `docs/FRONTEND-QA.md`).
+documento cubre el despliegue de la API en Render y la conexión con el frontend
+ya desplegado en Amplify (`amplify.yml`).
 
 ## 1. Preparar el repositorio
 
-El Blueprint de Render está en `render.yaml`. Antes de desplegar, el código de
-esta rama debe estar disponible en el repositorio remoto que se conecte a
-Render.
+El Blueprint de Render está en `render.yaml`. Antes de desplegar, el código debe
+estar en la rama remota conectada (por ejemplo, `develop`).
 
 No se deben subir archivos `.env`: Render genera `JWT_SECRET` y enlaza
 `DATABASE_URL` automáticamente con la base de datos declarada en el Blueprint.
@@ -23,15 +22,18 @@ No se deben subir archivos `.env`: Render genera `JWT_SECRET` y enlaza
 
 1. Entrar en [Render](https://render.com) e iniciar sesión con GitHub.
 2. Seleccionar **New > Blueprint** y elegir el repositorio.
-3. Elegir la rama que contiene `render.yaml`.
+3. Elegir la rama que contiene `render.yaml` (por ejemplo, `develop`).
 4. Render creará `stock-for-pymes-db` y `stock-for-pymes-api`.
-5. En el servicio web, establecer `CORS_ORIGIN` con la URL final del frontend
-   (por ejemplo, la URL de producción de Vercel), sin barra final. Para desarrollo
-   local puede usarse `http://localhost:5173`.
-6. Ejecutar **Manual Deploy > Deploy latest commit**.
+5. En el servicio web, establecer `CORS_ORIGIN` con la URL final del frontend en
+   Amplify (por ejemplo, `https://develop.<app-id>.amplifyapp.com`), sin barra
+   final.
+6. Ejecutar **Manual Deploy > Deploy latest commit** y esperar a que el
+   healthcheck `/api/health` pase a verde.
 
 En el arranque del contenedor se ejecuta `prisma migrate deploy`; si una
 migración falla, la API no se inicia y el error aparece en los logs de Render.
+La primera migración crea la extensión `pg_trgm`, soportada por PostgreSQL en
+Render.
 
 ## 3. Variables de entorno de producción
 
@@ -43,7 +45,9 @@ migración falla, la API no se inicia y el error aparece en los logs de Render.
 | `API_PORT` | `3000` | Puerto expuesto por el contenedor |
 | `API_HOST` | `0.0.0.0` | Requerido para aceptar tráfico externo |
 | `NODE_ENV` | `production` | Evita cargar el archivo `.env` local |
-| `CORS_ORIGIN` | URL del frontend | Se configura manualmente |
+| `CORS_ORIGIN` | URL de Amplify | Se configura manualmente |
+| `ADMIN_EMAIL` | Opcional | Email del administrador para `db:admin` |
+| `ADMIN_PASSWORD` | Opcional | Contraseña del administrador para `db:admin` |
 
 ## 4. Comprobaciones tras desplegar
 
@@ -59,14 +63,34 @@ La respuesta esperada es:
 { "status": "ok", "service": "api" }
 ```
 
-Después, desde la consola de Render, ejecutar el seed una sola vez si se
-necesitan datos de demostración:
+Después, desde la consola de Render, crear el administrador una sola vez:
 
 ```bash
-npx tsx apps/api/prisma/seed.ts
+npm run db:admin -w @stock-pymes/api
 ```
 
-## 5. Validación local de la imagen
+Y, si se necesitan datos de demostración:
+
+```bash
+npm run db:seed -w @stock-pymes/api
+```
+
+Si no se definen `ADMIN_EMAIL` / `ADMIN_PASSWORD` en el entorno, se usan los
+valores por defecto de `seed-admin.ts` (cambiarlos en producción).
+
+## 5. Conectar el frontend de Amplify
+
+En la consola de Amplify, añadir la variable de entorno del build:
+
+```text
+VITE_API_URL=https://<api-url>
+```
+
+Amplify compila esa variable dentro del bundle, así que hay que lanzar un
+**Redeploy** después de guardarla. Comprobar que `CORS_ORIGIN` en Render coincide
+exactamente con el dominio de Amplify (esquema y host, sin barra final).
+
+## 6. Validación local de la imagen
 
 Construir la imagen desde la raíz del repositorio:
 
@@ -95,9 +119,9 @@ En otra terminal:
 curl http://localhost:3000/api/health
 ```
 
-## 6. Comprobaciones finales
+## 7. Comprobaciones finales
 
 - Probar el endpoint SSE (`GET /api/events/pharmacy`) a través de Render.
 - Confirmar que la conexión SSE no queda bloqueada por el proxy.
-- Desplegar `apps/web` en Vercel con `VITE_API_URL` apuntando a la API de Render
-  y comprobar los flujos de `docs/FRONTEND-QA.md` en producción.
+- Abrir el frontend de Amplify y probar registro, login, búsqueda, carrito y
+  reservas con la API real.

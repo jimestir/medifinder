@@ -39,7 +39,7 @@ duplica). Es un script **solo para desarrollo**; no debe ejecutarse en producci√
 El script asume que `npm run db:seed` ya se ha ejecutado; si falta alguna
 farmacia, avisa y omite esa cuenta.
 
-## Flujos a verificar
+## Flujos a verifica
 
 | Flujo | Resultado esperado |
 | --- | --- |

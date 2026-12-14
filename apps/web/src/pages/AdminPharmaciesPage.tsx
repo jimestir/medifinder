@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiFetch } from '../lib/api';
-import type { Pharmacy, PharmacyStatus } from '../types';
+import type { Pharmacy, PharmacyStatus, User } from '../types';
 
 type FilterStatus = 'ALL' | PharmacyStatus;
 
@@ -22,6 +22,22 @@ const EMPTY_FORM: PharmacyForm = {
   lng: '',
 };
 
+type PharmacyUserForm = {
+  pharmacyId: string;
+  name: string;
+  email: string;
+  password: string;
+  phone: string;
+};
+
+const EMPTY_USER_FORM: PharmacyUserForm = {
+  pharmacyId: '',
+  name: '',
+  email: '',
+  password: '',
+  phone: '',
+};
+
 const statuses: PharmacyStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
 
 function statusClass(status: PharmacyStatus) {
@@ -36,6 +52,8 @@ export default function AdminPharmaciesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [userForm, setUserForm] = useState<PharmacyUserForm>(EMPTY_USER_FORM);
+  const [creatingUser, setCreatingUser] = useState(false);
 
   const load = useCallback(async (status: FilterStatus) => {
     setLoading(true);
@@ -56,6 +74,10 @@ export default function AdminPharmaciesPage() {
 
   const setField = (field: keyof PharmacyForm, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const setUserField = (field: keyof PharmacyUserForm, value: string) => {
+    setUserForm((current) => ({ ...current, [field]: value }));
   };
 
   const createPharmacy = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -84,6 +106,33 @@ export default function AdminPharmaciesPage() {
       setError(cause instanceof ApiError ? cause.message : 'No se pudo crear la farmacia.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const createPharmacyUser = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCreatingUser(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { user } = await apiFetch<{ user: User }>(
+        `/api/pharmacies/${userForm.pharmacyId}/users`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name: userForm.name.trim(),
+            email: userForm.email.trim(),
+            password: userForm.password,
+            phone: userForm.phone.trim() || undefined,
+          }),
+        },
+      );
+      setUserForm(EMPTY_USER_FORM);
+      setMessage(`Cuenta creada para ${user.email}. Ya puede entrar como farmacia.`);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'No se pudo crear la cuenta de farmacia.');
+    } finally {
+      setCreatingUser(false);
     }
   };
 
@@ -131,6 +180,42 @@ export default function AdminPharmaciesPage() {
         <div className="admin-actions"><button className="btn" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Crear farmacia'}</button></div>
       </form>
 
+      <form className="card admin-form" onSubmit={createPharmacyUser}>
+        <h2>Crear cuenta de farmacia</h2>
+        <p className="muted">
+          La cuenta queda vinculada a la farmacia seleccionada y podrá gestionar su inventario.
+        </p>
+        <div className="admin-grid">
+          <label>
+            Farmacia
+            <select
+              value={userForm.pharmacyId}
+              onChange={(event) => setUserField('pharmacyId', event.target.value)}
+              required
+            >
+              <option value="">Selecciona una farmacia</option>
+              {items.map((pharmacy) => (
+                <option key={pharmacy.id} value={pharmacy.id}>
+                  {pharmacy.name} ({pharmacy.cp})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>Nombre<input value={userForm.name} onChange={(event) => setUserField('name', event.target.value)} required /></label>
+          <label>Email<input type="email" value={userForm.email} onChange={(event) => setUserField('email', event.target.value)} required /></label>
+          <label>Contraseña<input type="password" minLength={8} value={userForm.password} onChange={(event) => setUserField('password', event.target.value)} required /></label>
+          <label>Teléfono<input value={userForm.phone} onChange={(event) => setUserField('phone', event.target.value)} /></label>
+        </div>
+        <div className="admin-actions">
+          <button className="btn" type="submit" disabled={creatingUser || items.length === 0}>
+            {creatingUser ? 'Creando…' : 'Crear cuenta'}
+          </button>
+        </div>
+        {!loading && items.length === 0 && (
+          <p className="muted">Crea primero una farmacia para poder asignarle una cuenta.</p>
+        )}
+      </form>
+
       <div className="card filters">
         <label>
           Filtrar por estado
@@ -164,10 +249,6 @@ export default function AdminPharmaciesPage() {
           </table>
         </div>
       )}
-
-      <div className="card muted">
-        La creación de cuentas PHARMACY requiere el endpoint <code>POST /api/pharmacies/:id/users</code>, que todavía no está disponible en la API actual.
-      </div>
     </section>
   );
 }
