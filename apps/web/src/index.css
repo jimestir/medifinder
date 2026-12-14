@@ -175,6 +175,15 @@ h1 {
   gap: 0.8rem;
 }
 
+.auth-card-wide {
+  width: min(680px, 100%);
+}
+
+.auth-card h2 {
+  margin: 0.4rem 0 0;
+  font-size: 1.05rem;
+}
+
 label {
   display: grid;
   gap: 0.35rem;

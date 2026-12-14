@@ -74,9 +74,9 @@ describe('Sprint 7 quality smoke checks', () => {
 
   it('rejects a client attempting an admin-only pharmacy operation', async () => {
     const response = await request(createQualityApp())
-      .post('/api/pharmacies')
+      .patch('/api/pharmacies/22222222-2222-4222-8222-222222222222')
       .set('Authorization', `Bearer ${clientToken}`)
-      .send({ name: 'Farmacia Test', address: 'Calle Test 1', cp: '28001' });
+      .send({ status: 'APPROVED' });
 
     expect(response.status).toBe(403);
     expect(response.body).toEqual({ error: 'Forbidden' });

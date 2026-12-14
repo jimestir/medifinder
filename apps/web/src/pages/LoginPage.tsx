@@ -2,6 +2,16 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ApiError } from '../lib/api';
+
+// Mensajes de la API que se traducen para el usuario.
+const LOGIN_ERRORS: Record<string, string> = {
+  'Invalid credentials': 'Email o contraseña incorrectos.',
+  'Pharmacy pending approval':
+    'Tu farmacia está pendiente de aprobación. Podrás entrar cuando el administrador la apruebe.',
+  'Pharmacy registration was rejected':
+    'La solicitud de tu farmacia fue rechazada. Contacta con el administrador de la plataforma.',
+};
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
@@ -26,7 +36,11 @@ export default function LoginPage() {
       await login(email.trim(), password);
       navigate('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error inesperado');
+      if (err instanceof ApiError && LOGIN_ERRORS[err.message]) {
+        setError(LOGIN_ERRORS[err.message]);
+      } else {
+        setError(err instanceof Error ? err.message : 'Error inesperado');
+      }
     } finally {
       setSubmitting(false);
     }
