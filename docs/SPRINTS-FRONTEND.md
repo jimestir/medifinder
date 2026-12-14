@@ -23,8 +23,8 @@ los endpoints que consume. Stack: **React + Vite + TypeScript + React Router**.
 - **Sprint 13 — Panel de farmacia** ✅ (inventario propio con resaltado de stock
   bajo y panel de actividad en vivo por SSE, ambos protegidos por rol `PHARMACY`).
 - **Sprint 14 — Admin, QA y despliegue** 🟡 en curso (moderación de farmacias,
-  guía de QA manual, configuración de Vercel y build de producción listos; faltan
-  el alta de cuentas `PHARMACY` desde la interfaz y el despliegue efectivo).
+  alta de cuentas `PHARMACY`, guía de QA manual, configuración de Amplify y build
+  de producción listos; falta la validación del despliegue efectivo).
 
 ## Requisitos previos
 
@@ -193,18 +193,18 @@ rol `PHARMACY` y `npm run build:web` / `npm run lint:web` terminan sin errores
 **Tareas:**
 - ✅ `AdminPharmaciesPage`: listado con filtro por estado, alta de farmacia y
   cambio de estado (`PENDING`/`APPROVED`/`REJECTED`).
-- ⏳ Alta de cuentas de farmacia desde `AdminPharmaciesPage`: formulario (nombre,
-  email, contraseña y teléfono) que llame a `POST /api/pharmacies/:id/users`.
-  La API ya expone el endpoint; falta la interfaz. Es la única vía para crear
-  usuarios `PHARMACY`.
+- ✅ Alta de cuentas de farmacia desde `AdminPharmaciesPage`: formulario
+  (farmacia, nombre, email, contraseña y teléfono opcional) que llama a
+  `POST /api/pharmacies/:id/users`. Es la única vía para crear usuarios
+  `PHARMACY`.
 - ✅ QA manual documentado en `docs/FRONTEND-QA.md` (5 flujos).
 - ⏳ QA manual de los 5 flujos; responsive y accesibilidad básica.
 - ⏳ Manejo global de errores y estados de carga (las páginas ya gestionan
   `loading`/`error` localmente; falta un tratamiento común).
 - ✅ Build de producción verificado (`npm run build:web`, 2026-12-10) y
-  `apps/web/vercel.json` configurado para React Router.
-- ⏳ Deploy efectivo en **Vercel**; configurar `VITE_API_URL` y `CORS_ORIGIN` del
-  backend en Render.
+  `amplify.yml` configurado para React Router (rewrite SPA a `/index.html`).
+- ⏳ Deploy en **AWS Amplify** + **Render** ya realizado; falta validar los flujos
+  en producción (con `VITE_API_URL` en Amplify y `CORS_ORIGIN` en Render).
 
 **API usada:** `GET/POST/PATCH /api/pharmacies` y `POST /api/pharmacies/:id/users` (rol ADMIN).
 

@@ -591,21 +591,20 @@ En `apps/api`:
 
 ## Despliegue en producción
 
-El backend está preparado para desplegarse en [Render](https://render.com):
+Arquitectura: frontend estático en **AWS Amplify** (`apps/web`) y backend en
+[Render](https://render.com) (Docker + PostgreSQL).
 
+- `amplify.yml` define el build del frontend: `npm ci`, `npm run build:web`,
+  artefactos en `apps/web/dist` y rewrite SPA a `/index.html`. La variable
+  `VITE_API_URL` debe apuntar a la URL pública de la API.
 - `render.yaml` define el Blueprint: servicio web `stock-for-pymes-api` (runtime
   Docker, healthcheck en `/api/health`) y base de datos PostgreSQL
   `stock-for-pymes-db`.
 - Al arrancar, el contenedor ejecuta `prisma migrate deploy` antes de servir
   tráfico; si una migración falla, la API no inicia.
 - `docs/DEPLOY.md` describe el procedimiento manual: crear el Blueprint en
-  Render, fijar `CORS_ORIGIN` con la URL del frontend y verificar
-  `curl https://<api-url>/api/health`.
-
-El despliegue efectivo en la plataforma es un paso manual pendiente. El frontend
-ya está en `apps/web` y `apps/web/vercel.json` contiene la configuración para
-Vercel (build del workspace y rewrites de React Router); falta ejecutar el deploy
-y fijar `VITE_API_URL` / `CORS_ORIGIN`.
+  Render, fijar `CORS_ORIGIN` con la URL de Amplify, fijar `VITE_API_URL` en
+  Amplify y verificar `curl https://<api-url>/api/health`.
 
 ## Modelo de datos
 

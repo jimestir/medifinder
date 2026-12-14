@@ -3,6 +3,7 @@ services:
     name: stock-for-pymes-api
     runtime: docker
     dockerfilePath: apps/api/Dockerfile
+    dockerContext: .
     region: frankfurt
     plan: free
     envVars:
