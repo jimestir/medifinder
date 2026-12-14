@@ -96,8 +96,9 @@ export default function RegisterPage() {
           ¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link>
         </p>
         <p className="muted">
-          ¿Eres una farmacia? Las cuentas de farmacia las crea el administrador
-          de la plataforma tras verificar la farmacia.
+          ¿Eres una farmacia?{' '}
+          <Link to="/register/pharmacy">Registra tu farmacia</Link>. Podrás entrar
+          cuando el administrador la apruebe.
         </p>
       </form>
     </div>

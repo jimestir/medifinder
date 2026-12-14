@@ -1,17 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { hashPassword } from "../lib/password.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 import {
-  pharmacyCreateSchema,
   pharmacyStatusSchema,
   pharmacyUpdateSchema,
-  pharmacyUserCreateSchema,
-  type PharmacyCreateInput,
   type PharmacyUpdateInput,
-  type PharmacyUserCreateInput,
 } from "../schemas/pharmacy.js";
 
 export const pharmaciesRouter = Router();
@@ -85,17 +80,9 @@ pharmaciesRouter.get("/:id", async (req, res) => {
   }
 });
 
-pharmaciesRouter.post(
-  "/",
-  requireAuth,
-  requireRole("ADMIN"),
-  validateBody(pharmacyCreateSchema),
-  async (req, res) => {
-    const data = req.body as PharmacyCreateInput;
-    const pharmacy = await prisma.pharmacy.create({ data });
-    res.status(201).json(pharmacy); // 201 = Created
-  },
-);
+// Pharmacies are not created here: they sign up themselves through
+// POST /api/auth/register-pharmacy and the administrator only moderates them
+// (PATCH /:id with status APPROVED or REJECTED).
 
 pharmaciesRouter.patch(
   "/:id",
@@ -128,60 +115,6 @@ pharmaciesRouter.patch(
         return;
       }
       console.error("updatePharmacy error:", error);
-      res.status(500).json({ error: "Internal server error" });
-    }
-  },
-);
-
-// Pharmacy staff accounts are created by an administrator once the pharmacy
-// has been verified, so nobody can claim a pharmacy through public sign-up.
-pharmaciesRouter.post(
-  "/:id/users",
-  requireAuth,
-  requireRole("ADMIN"),
-  validateBody(pharmacyUserCreateSchema),
-  async (req, res) => {
-    const id = String(req.params.id);
-    const data = req.body as PharmacyUserCreateInput;
-
-    if (!uuidSchema.safeParse(id).success) {
-      res.status(400).json({ error: "id must be a valid UUID" });
-      return;
-    }
-
-    try {
-      const pharmacy = await prisma.pharmacy.findUnique({
-        where: { id },
-        select: { id: true },
-      });
-      if (!pharmacy) {
-        res.status(404).json({ error: "Pharmacy not found" });
-        return;
-      }
-
-      const user = await prisma.user.create({
-        data: {
-          email: data.email.toLowerCase().trim(),
-          passwordHash: await hashPassword(data.password),
-          name: data.name,
-          phone: data.phone,
-          role: "PHARMACY",
-          pharmacyId: id,
-        },
-        select: { id: true, email: true, name: true, role: true, pharmacyId: true },
-      });
-
-      res.status(201).json({ user });
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "P2002"
-      ) {
-        res.status(409).json({ error: "Email already registered" });
-        return;
-      }
-      console.error("createPharmacyUser error:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   },

@@ -28,7 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     apiFetch<{ user: User }>('/api/auth/me')
       .then((data) => setUser(data.user))
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 401) {
+        // 401: token caducado. 403: farmacia rechazada o pendiente.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           clearToken();
         }
         setUser(null);
