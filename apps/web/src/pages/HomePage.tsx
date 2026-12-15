@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SearchMap } from '../components/SearchMap';
@@ -9,6 +9,7 @@ import { ApiError, apiFetch } from '../lib/api';
 import type { Category, Pharmacy, Product, SearchResultRow } from '../types';
 
 type Sort = 'price_asc' | 'price_desc';
+const PAGE_SIZE = 20;
 
 type SearchFilters = {
   q: string;
@@ -30,6 +31,8 @@ export default function HomePage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
+  const [nextPage, setNextPage] = useState<{ filters: SearchFilters; offset: number } | null>(null);
+  const latestRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -49,7 +52,9 @@ export default function HomePage() {
     return map;
   }, [items]);
 
-  const runSearch = useCallback(async (filters: SearchFilters) => {
+  const runSearch = useCallback(async (filters: SearchFilters, offset = 0) => {
+    const request = ++latestRequest.current;
+    if (offset === 0) setNextPage(null);
     setLoading(true);
     setError(null);
     setMessage(null);
@@ -60,16 +65,30 @@ export default function HomePage() {
       if (filters.categoryId) params.set('categoryId', filters.categoryId);
       if (filters.pharmacyId) params.set('pharmacyId', filters.pharmacyId);
       params.set('sort', filters.sort);
+      // Una fila adicional permite detectar si queda otra página.
+      params.set('limit', String(PAGE_SIZE + 1));
+      params.set('offset', String(offset));
       const data = await apiFetch<SearchResultRow[]>(`/api/search?${params.toString()}`);
-      setRows(data);
-      if (data.length === 0) {
+      if (request !== latestRequest.current) return;
+      const page = data.slice(0, PAGE_SIZE);
+      setRows(previous => {
+        if (offset === 0) return page;
+        const offers = new Map<string, SearchResultRow>();
+        for (const row of [...previous, ...page]) {
+          offers.set(`${row.pharmacyId}:${row.productId}`, row);
+        }
+        return Array.from(offers.values());
+      });
+      setNextPage(data.length > PAGE_SIZE ? { filters, offset: offset + PAGE_SIZE } : null);
+      if (offset === 0 && data.length === 0) {
         setMessage('Sin resultados para esa búsqueda.');
       }
     } catch (cause) {
-      setRows([]);
+      if (request !== latestRequest.current) return;
+      if (offset === 0) setRows([]);
       setError(cause instanceof ApiError ? cause.message : 'No se pudo realizar la búsqueda.');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, []);
 
@@ -335,6 +354,21 @@ export default function HomePage() {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className="view-toggle">
+          <span role="status">{rows.length === 1 ? '1 oferta' : `${rows.length} ofertas`}</span>
+          {nextPage && (
+            <button
+              type="button"
+              className="btn small"
+              disabled={loading}
+              onClick={() => runSearch(nextPage.filters, nextPage.offset)}
+            >
+              {loading ? 'Cargando…' : 'Ver más'}
+            </button>
+          )}
         </div>
       )}
     </section>
