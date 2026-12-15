@@ -56,6 +56,7 @@ export interface Product {
 }
 
 export interface SearchResultRow {
+  bestPrice: boolean;
   productId: string;
   productName: string;
   productEan: string | null;

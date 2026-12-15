@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchFilters } from '../src/search/types.js';
 
-const { findMany } = vi.hoisted(() => ({ findMany: vi.fn() }));
+const { findMany, groupBy } = vi.hoisted(() => ({ findMany: vi.fn(), groupBy: vi.fn() }));
 
 vi.mock('../src/lib/prisma.js', () => ({
   prisma: {
     inventory: {
-      findMany
+      findMany, groupBy
     }
   }
 }));
@@ -40,9 +40,38 @@ const databaseRow = {
 
 beforeEach(() => {
   findMany.mockReset();
+  groupBy.mockReset().mockResolvedValue([]);
 });
 
 describe('prismaSearchRepository', () => {
+  it('filters before pagination and compares with prices outside the page', async () => {
+    findMany.mockResolvedValue([databaseRow]);
+    groupBy.mockResolvedValue([{ productId: 'product-1', _min: { price: 4 }, _count: { _all: 2 } }]);
+    const rows = await prismaSearchRepository.search({
+      ...baseFilters, inStock: true, cp: '28001', offset: 20, sort: 'price_desc'
+    });
+    expect(findMany.mock.calls[0][0].where.stock).toEqual({ gt: 0 });
+    expect(groupBy.mock.calls[0][0].where).toEqual({
+      pharmacy: { status: 'APPROVED', cp: '28001' }, stock: { gt: 0 }, productId: { in: ['product-1'] }
+    });
+    expect(rows[0].bestPrice).toBe(false);
+  });
+
+  it('marks tied prices and excludes unavailable and single offers', async () => {
+    findMany.mockResolvedValue([
+      databaseRow,
+      { ...databaseRow, pharmacy: { ...databaseRow.pharmacy, id: 'other' } },
+      { ...databaseRow, stock: 0 },
+      { ...databaseRow, product: { ...databaseRow.product, id: 'product-2' } }
+    ]);
+    groupBy.mockResolvedValue([
+      { productId: 'product-1', _min: { price: 4.5 }, _count: { _all: 2 } },
+      { productId: 'product-2', _min: { price: 4.5 }, _count: { _all: 1 } }
+    ]);
+    const rows = await prismaSearchRepository.search(baseFilters);
+    expect(rows.map(row => row.bestPrice)).toEqual([true, true, false, false]);
+  });
+
   it('maps database rows to SearchResultRow', async () => {
     findMany.mockResolvedValue([databaseRow]);
 
@@ -58,6 +87,7 @@ describe('prismaSearchRepository', () => {
         pharmacyName: 'Farmacia Central',
         cp: '28001',
         stock: 7,
+        bestPrice: false,
         updatedAt: '2026-11-19T12:15:00.000Z',
         price: 4.5,
         lat: 40.4168,

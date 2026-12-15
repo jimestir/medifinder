@@ -8,9 +8,7 @@ import type {
 
 function buildWhere(filters: SearchFilters): Prisma.InventoryWhereInput {
   const where: Prisma.InventoryWhereInput = {
-    // The database enforces CHECK (stock >= 0); keeping the filter explicit
-    // documents that out-of-stock rows are part of the comparison results.
-    stock: { gte: 0 }
+    stock: filters.inStock ? { gt: 0 } : { gte: 0 }
   };
 
   if (filters.pharmacyId) {
@@ -64,7 +62,25 @@ export const prismaSearchRepository: SearchRepository = {
       take: filters.limit
     });
 
+    // Compara cada producto con todas sus ofertas disponibles, incluso en otras páginas.
+    const productIds = [...new Set(rows.filter(row => row.stock > 0).map(row => row.product.id))];
+    const minima = new Map<string, number>();
+    if (productIds.length && !filters.pharmacyId) {
+      const groups = await prisma.inventory.groupBy({
+        by: ['productId'],
+        where: { ...buildWhere({ ...filters, inStock: true }), productId: { in: productIds } },
+        _min: { price: true },
+        _count: { _all: true }
+      });
+      for (const group of groups) {
+        if (group._count._all > 1 && group._min.price != null) {
+          minima.set(group.productId, Number(group._min.price));
+        }
+      }
+    }
+
     return rows.map((row) => ({
+      bestPrice: row.stock > 0 && minima.get(row.product.id) === Number(row.price),
       productId: row.product.id,
       productName: row.product.name,
       productEan: row.product.ean,

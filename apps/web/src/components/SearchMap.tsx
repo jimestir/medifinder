@@ -157,6 +157,7 @@ export function SearchMap({
                       <span className="map-product-name">{item.productName}</span>
                       <span className="map-product-meta">
                         {item.price.toFixed(2)} €
+                        {item.bestPrice && <span className="badge ok">Mejor precio</span>}
                         <span className={`badge ${available > 0 ? 'ok' : 'warn'}`}>
                           {available}
                         </span>

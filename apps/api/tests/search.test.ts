@@ -21,6 +21,7 @@ const results: SearchResultRow[] = [
     pharmacyName: 'Farmacia Central',
     cp: '28001',
     stock: 0,
+    bestPrice: false,
     updatedAt: '2026-11-19T12:15:00.000Z',
     price: 4.5,
     lat: 40.4168,
@@ -39,6 +40,18 @@ afterEach(() => {
 });
 
 describe('GET /api/search', () => {
+  it.each([true, false])('forwards inStock=%s', async inStock => {
+    const search = vi.fn(async () => []);
+    await request(createTestApp(search)).get('/api/search').query({ inStock }).expect(200);
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ inStock }));
+  });
+
+  it('rejects invalid stock filters', async () => {
+    const search = vi.fn(async () => []);
+    await request(createTestApp(search)).get('/api/search?inStock=no').expect(400);
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it('returns 200 and preserves rows supplied by the repository, including stock zero', async () => {
     const search = vi.fn(async (_filters: SearchFilters) => results);
     const response = await request(createTestApp(search)).get('/api/search');

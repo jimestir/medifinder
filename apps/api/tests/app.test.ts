@@ -13,6 +13,7 @@ const results: SearchResultRow[] = [
     pharmacyName: 'Farmacia Central',
     cp: '28001',
     stock: 12,
+    bestPrice: false,
     updatedAt: '2026-11-19T12:15:00.000Z',
     price: 4.5,
     lat: 40.4168,

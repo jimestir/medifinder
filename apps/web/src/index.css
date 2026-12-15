@@ -163,6 +163,28 @@ h1 {
   grid-template-columns: 1.6fr 1.4fr 0.9fr 1fr auto;
 }
 
+.search-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.stock-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  margin-right: auto;
+}
+
+.stock-filter input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--ok);
+}
+
 .auth-page {
   display: grid;
   place-items: center;

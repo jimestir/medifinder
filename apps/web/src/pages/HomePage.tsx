@@ -12,6 +12,7 @@ type Sort = 'price_asc' | 'price_desc';
 const PAGE_SIZE = 20;
 
 type SearchFilters = {
+  inStock: boolean;
   q: string;
   cp: string;
   categoryId: string;
@@ -22,8 +23,9 @@ type SearchFilters = {
 export default function HomePage() {
   const { user } = useAuth();
   const { addItem, items } = useCart();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState('');
+  const [inStock, setInStock] = useState(false);
   const [cp, setCp] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [pharmacyId, setPharmacyId] = useState('');
@@ -60,6 +62,7 @@ export default function HomePage() {
     setMessage(null);
     try {
       const params = new URLSearchParams();
+      if (filters.inStock) params.set('inStock', 'true');
       if (filters.q.trim()) params.set('q', filters.q.trim());
       if (filters.cp.trim()) params.set('cp', filters.cp.trim());
       if (filters.categoryId) params.set('categoryId', filters.categoryId);
@@ -81,7 +84,7 @@ export default function HomePage() {
       });
       setNextPage(data.length > PAGE_SIZE ? { filters, offset: offset + PAGE_SIZE } : null);
       if (offset === 0 && data.length === 0) {
-        setMessage('Sin resultados para esa búsqueda.');
+        setMessage('No encontramos ofertas. Prueba con otro producto o limpia los filtros.');
       }
     } catch (cause) {
       if (request !== latestRequest.current) return;
@@ -116,6 +119,7 @@ export default function HomePage() {
   // botón "Ver stock" de la ficha de una farmacia (/?pharmacyId=...).
   useEffect(() => {
     const initial: SearchFilters = {
+      inStock: searchParams.get('inStock') === 'true',
       q: searchParams.get('q') ?? '',
       cp: searchParams.get('cp') ?? '',
       categoryId: searchParams.get('categoryId') ?? '',
@@ -124,13 +128,14 @@ export default function HomePage() {
     };
 
     setQ(initial.q);
+    setInStock(initial.inStock);
     setCp(initial.cp);
     setCategoryId(initial.categoryId);
     setPharmacyId(initial.pharmacyId);
     setSort(initial.sort);
 
     const hasFilters =
-      initial.q || initial.cp || initial.categoryId || initial.pharmacyId;
+      initial.q || initial.cp || initial.categoryId || initial.pharmacyId || initial.inStock;
     if (hasFilters) {
       void runSearch(initial);
     }
@@ -139,7 +144,23 @@ export default function HomePage() {
 
   const onSearch = (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    void runSearch({ q, cp, categoryId, pharmacyId, sort });
+    void runSearch({ q, cp, categoryId, pharmacyId, sort, inStock });
+  };
+
+  const clearFilters = () => {
+    const defaults: SearchFilters = {
+      q: '', cp: '', categoryId: '', pharmacyId: '', sort: 'price_asc', inStock: false
+    };
+    setQ(defaults.q);
+    setInStock(defaults.inStock);
+    setCp(defaults.cp);
+    setCategoryId(defaults.categoryId);
+    setPharmacyId(defaults.pharmacyId);
+    setSort(defaults.sort);
+    const params = new URLSearchParams(searchParams);
+    for (const key of Object.keys(defaults)) params.delete(key);
+    if (params.size !== searchParams.size) setSearchParams(params, { replace: true });
+    void runSearch(defaults);
   };
 
   const addToCart = (row: SearchResultRow) => {
@@ -230,9 +251,18 @@ export default function HomePage() {
             <option value="price_desc">Mayor a menor</option>
           </select>
         </label>
-        <button className="btn" type="submit" disabled={loading}>
-          {loading ? 'Buscando…' : 'Comparar'}
-        </button>
+        <div className="search-actions">
+          <label className="stock-filter">
+            <input type="checkbox" checked={inStock} onChange={event => setInStock(event.target.checked)} />
+            Solo productos con stock
+          </label>
+          <button className="btn" type="submit" disabled={loading}>
+            {loading ? 'Buscando…' : 'Comparar'}
+          </button>
+          <button className="btn ghost" type="button" disabled={loading} onClick={clearFilters}>
+            Limpiar filtros
+          </button>
+        </div>
       </form>
 
       {error && (
@@ -241,7 +271,7 @@ export default function HomePage() {
         </div>
       )}
       {message && (
-        <div className="alert ok" role="status">
+        <div className={rows.length ? 'alert ok' : 'muted'} role="status">
           {message}
         </div>
       )}
@@ -330,7 +360,10 @@ export default function HomePage() {
                         <span className="stock-note">{inCart} en tu carrito</span>
                       )}
                     </td>
-                    <td>{row.price.toFixed(2)} €</td>
+                    <td>
+                      {row.price.toFixed(2)} €
+                      {row.bestPrice && <span className="badge ok badge-inline">Mejor precio</span>}
+                    </td>
                     <td>
                       <button
                         type="button"
@@ -345,7 +378,7 @@ export default function HomePage() {
                   </tr>
                 );
               })}
-              {rows.length === 0 && !loading && (
+              {rows.length === 0 && !loading && !error && !message && (
                 <tr>
                   <td colSpan={6} className="muted center">
                     Ejecuta una búsqueda para comparar stock y precios entre farmacias.
