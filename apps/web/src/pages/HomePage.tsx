@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SearchMap } from '../components/SearchMap';
+import { ProductSearch } from '../components/ProductSearch';
 import { InventoryUpdate } from '../components/InventoryUpdate';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -31,6 +32,7 @@ export default function HomePage() {
   const [pharmacyId, setPharmacyId] = useState('');
   const [sort, setSort] = useState<Sort>('price_asc');
   const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
   const [nextPage, setNextPage] = useState<{ filters: SearchFilters; offset: number } | null>(null);
@@ -98,6 +100,7 @@ export default function HomePage() {
   useEffect(() => {
     apiFetch<Product[]>('/api/products')
       .then((products) => {
+        setProducts(products);
         const unique = new Map<string, Category>();
         for (const product of products) {
           if (product.category) {
@@ -210,14 +213,12 @@ export default function HomePage() {
       </div>
 
       <form className="card filters filters-extended" onSubmit={onSearch}>
-        <label>
-          Producto
-          <input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="ej. paracetamol, vitamina… (vacío = todos)"
-          />
-        </label>
+        <ProductSearch products={products} categoryId={categoryId} value={q} onChange={setQ}
+          onSelect={name => {
+            setQ(name);
+            void runSearch({ q: name, cp, categoryId, pharmacyId, sort, inStock });
+          }}
+        />
         <label>
           Categoría
           <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>

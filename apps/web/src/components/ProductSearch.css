@@ -1,0 +1,34 @@
+.product-search {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.product-search ul {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 9;
+  width: max(100%, min(20rem, 80vw));
+  margin: 0.3rem 0 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.product-search li {
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.product-search li:hover,
+.product-search li[aria-selected="true"] {
+  background: #ccfbf1;
+  color: var(--brand-dark);
+}
