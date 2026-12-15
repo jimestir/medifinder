@@ -340,6 +340,11 @@ th {
   color: var(--warn);
 }
 
+.badge.empty {
+  background: #fee2e2;
+  color: var(--danger);
+}
+
 .badge-inline {
   margin-left: 0.45rem;
   vertical-align: middle;

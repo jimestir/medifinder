@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SearchMap } from '../components/SearchMap';
 import { ProductSearch } from '../components/ProductSearch';
+import { stockBadge } from '../lib/stock';
 import { InventoryUpdate } from '../components/InventoryUpdate';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -330,6 +331,7 @@ export default function HomePage() {
               {rows.map((row) => {
                 const inCart = cartQuantities.get(`${row.pharmacyId}:${row.productId}`) ?? 0;
                 const available = Math.max(0, row.stock - inCart);
+                const badge = stockBadge(row.stock);
                 const title = row.requiresPrescription
                   ? 'Este producto requiere receta'
                   : !canReserve
@@ -354,11 +356,9 @@ export default function HomePage() {
                     </td>
                     <td>{row.cp}</td>
                     <td>
-                      <span className={available > 0 ? 'badge ok' : 'badge warn'}>
-                        {available}
-                      </span>
+                      <span className={`badge ${badge.tone}`}>{badge.text}</span>
                       {inCart > 0 && (
-                        <span className="stock-note">{inCart} en tu carrito</span>
+                        <span className="stock-note">{inCart} en tu carrito · Puedes añadir {available} más</span>
                       )}
                     </td>
                     <td>

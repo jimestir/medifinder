@@ -3,6 +3,7 @@ import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import type { SearchResultRow } from '../types';
 import { InventoryUpdate } from './InventoryUpdate';
+import { stockBadge } from '../lib/stock';
 import 'leaflet/dist/leaflet.css';
 
 const markerIcon = L.icon({
@@ -139,6 +140,7 @@ export function SearchMap({
                 const inCart =
                   cartQuantities?.get(`${item.pharmacyId}:${item.productId}`) ?? 0;
                 const available = Math.max(0, item.stock - inCart);
+                const badge = stockBadge(item.stock);
                 const disabled =
                   !onReserve || !canReserve || available < 1 || item.requiresPrescription;
                 const title = item.requiresPrescription
@@ -158,16 +160,14 @@ export function SearchMap({
                       <span className="map-product-meta">
                         {item.price.toFixed(2)} €
                         {item.bestPrice && <span className="badge ok">Mejor precio</span>}
-                        <span className={`badge ${available > 0 ? 'ok' : 'warn'}`}>
-                          {available}
-                        </span>
+                        <span className={`badge ${badge.tone}`}>{badge.text}</span>
                         {item.requiresPrescription && (
                           <span className="badge warn">Requiere receta</span>
                         )}
                       </span>
                       <InventoryUpdate updatedAt={item.updatedAt} />
                       {inCart > 0 && (
-                        <span className="stock-note">{inCart} en tu carrito</span>
+                        <span className="stock-note">{inCart} en tu carrito · Puedes añadir {available} más</span>
                       )}
                     </div>
                     <button
