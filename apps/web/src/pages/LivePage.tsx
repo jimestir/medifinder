@@ -1,80 +1,26 @@
-import { useEffect, useState } from 'react';
-import { getToken } from '../lib/auth-storage';
-import { apiBaseUrl } from '../lib/api';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { usePharmacyEvents } from '../hooks/usePharmacyEvents';
+import { eventTitle } from '../lib/pharmacyEvents';
 import type { PharmacyEvent } from '../types';
 
-type ConnectionState = 'connecting' | 'open' | 'error' | 'closed';
-
-function parseSseBlock(block: string): PharmacyEvent | null {
-  const dataLine = block.split('\n').find((line) => line.startsWith('data:'));
-  if (!dataLine) return null;
-  try {
-    return JSON.parse(dataLine.slice('data:'.length).trim()) as PharmacyEvent;
-  } catch {
-    return null;
-  }
-}
+const labels = {
+  connecting: 'Conectando…',
+  open: 'En directo',
+  retrying: 'Reconectando…',
+  denied: 'Acceso no disponible'
+};
 
 export default function LivePage() {
   const [events, setEvents] = useState<PharmacyEvent[]>([]);
-  const [state, setState] = useState<ConnectionState>('connecting');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token) {
-      setState('error');
-      setError('No hay una sesión válida para abrir el stream.');
-      return;
-    }
-
-    const controller = new AbortController();
-    let active = true;
-
-    const connect = async () => {
-      try {
-        setState('connecting');
-        const response = await fetch(`${apiBaseUrl}/api/events/pharmacy`, {
-          headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
-          signal: controller.signal,
-        });
-        if (!response.ok || !response.body) {
-          throw new Error(`No se pudo conectar al stream (${response.status}).`);
-        }
-
-        setState('open');
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let pending = '';
-
-        while (active) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          pending += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-          const blocks = pending.split('\n\n');
-          pending = blocks.pop() ?? '';
-          for (const block of blocks) {
-            const event = parseSseBlock(block);
-            if (event) {
-              setEvents((current) => [event, ...current].slice(0, 40));
-            }
-          }
-        }
-        if (active) setState('closed');
-      } catch (cause) {
-        if (active && !controller.signal.aborted) {
-          setState('error');
-          setError(cause instanceof Error ? cause.message : 'Error conectando al stream.');
-        }
-      }
-    };
-
-    void connect();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
+  const [interrupted, setInterrupted] = useState(false);
+  const started = useRef(false);
+  const { state, reconnect } = usePharmacyEvents(true, event => {
+    setEvents(previous => [event, ...previous].slice(0, 40));
+  }, () => {
+    if (started.current) setInterrupted(true);
+    started.current = true;
+  });
 
   return (
     <section className="stack">
@@ -82,23 +28,56 @@ export default function LivePage() {
         <div>
           <p className="eyebrow">Panel de farmacia</p>
           <h1>Actividad en vivo</h1>
-          <p className="muted">Estado del stream: <span className="badge">{state}</span></p>
+          <span role="status" className={state === 'open' ? 'badge ok' : 'badge warn'}>
+            {labels[state]}
+          </span>
         </div>
-      </div>
-      {error && <div className="alert error" role="alert">{error}</div>}
-      <div className="card">
-        {events.length === 0 ? (
-          <p className="muted">Esperando cambios de reservas o inventario…</p>
-        ) : (
-          <ul className="event-list">
-            {events.map((event, index) => (
-              <li key={`${event.timestamp}-${index}`}>
-                <span className="badge">{event.type}</span>
-                <pre>{JSON.stringify(event, null, 2)}</pre>
-              </li>
-            ))}
-          </ul>
+        {state === 'retrying' && (
+          <button type="button" className="btn ghost" onClick={reconnect}>Reconectar</button>
         )}
+      </div>
+      {state === 'retrying' && (
+        <p role="status">Se perdió la conexión. Intentaremos recuperarla automáticamente.</p>
+      )}
+      {state === 'denied' && (
+        <p className="alert error" role="alert">No se pudo acceder a los avisos. Revisa tu sesión de farmacia.</p>
+      )}
+      {interrupted && state === 'open' && (
+        <p role="status" className="alert ok">
+          Conexión recuperada. <Link to="/reservations">Revisa las reservas</Link> por si hubo cambios durante el corte.
+        </p>
+      )}
+      <div className="card">
+        <h2>Avisos de esta sesión</h2>
+        {events.length === 0 && <p className="muted">Todavía no hay avisos de reservas o inventario.</p>}
+        <ul className="event-list" aria-live="polite" aria-relevant="additions">
+          {events.map(event => {
+            const { groupId, productId, stock, price } = event.data;
+            const inventory = event.type === 'inventory.updated';
+            const key = [event.type, event.timestamp, groupId ?? productId].join('-');
+            return (
+              <li key={key}>
+                <time dateTime={event.timestamp} className="muted">
+                  {new Date(event.timestamp).toLocaleTimeString('es-ES')}
+                </time>
+                <strong>{eventTitle(event)}</strong>
+                {inventory && (
+                  <span>
+                    {stock != null && (stock === 1 ? '1 unidad' : stock + ' unidades')}
+                    {price != null && ' · ' + Number(price).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                  </span>
+                )}
+                {inventory ? (
+                  <Link className="btn small ghost" to="/inventory">Ver inventario</Link>
+                ) : (
+                  <Link className="btn small ghost" to={groupId ? '/reservations#reserva-' + groupId : '/reservations'}>
+                    Ver reserva
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );

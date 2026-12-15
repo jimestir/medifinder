@@ -392,14 +392,29 @@ th {
   gap: 0.8rem;
 }
 
-.event-list pre {
-  margin: 0.4rem 0 0;
-  background: #0f172a;
-  color: #e2e8f0;
-  border-radius: 10px;
-  padding: 0.8rem;
-  overflow: auto;
-  font-size: 0.8rem;
+.event-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.event-list li a {
+  margin-left: auto;
+}
+
+.reservation-group:target {
+  outline: 3px solid var(--brand);
+  scroll-margin-top: 6rem;
+}
+
+.quantity-error {
+  display: block;
+  color: var(--danger);
+  white-space: normal;
+  max-width: 17rem;
 }
 
 .view-toggle {

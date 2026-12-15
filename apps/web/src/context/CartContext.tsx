@@ -72,10 +72,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
           if (item.pharmacyId !== pharmacyId || item.productId !== productId) {
             return item;
           }
-          const qty = Math.max(0, Math.min(item.stock, Math.floor(quantity)));
-          return { ...item, quantity: qty };
-        })
-        .filter((item) => item.quantity > 0),
+          if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > item.stock) return item;
+          return { ...item, quantity };
+        }),
     );
   }, []);
 

@@ -3,10 +3,56 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { createReservationGroup, reservationErrorMessage } from '../lib/reservations';
+import { parseQuantity } from '../lib/quantity';
+import type { CartItem } from '../types';
+
+function QuantityField({ item, busy }: { item: CartItem; busy: boolean }) {
+  const { setQuantity } = useCart();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+
+  function commit() {
+    if (draft === null) return;
+    const quantity = parseQuantity(draft, item.stock);
+    setInvalid(quantity === null);
+    setDraft(null);
+    if (quantity !== null) setQuantity(item.pharmacyId, item.productId, quantity);
+  }
+
+  return (
+    <>
+      <input
+        className="qty-input"
+        aria-label={`Cantidad de ${item.productName} en ${item.pharmacyName}`}
+        type="number" min={1} max={item.stock} step={1}
+        value={draft ?? item.quantity}
+        disabled={busy}
+        onChange={event => {
+          setInvalid(false);
+          setDraft(event.target.value);
+        }}
+        onBlur={commit}
+        onKeyDown={event => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') {
+            setDraft(null);
+            setInvalid(false);
+          }
+        }}
+      />
+      <span className="muted qty-stock">/ {item.stock}</span>
+      {invalid && (
+        <small role="alert" className="quantity-error">
+          Introduce un número entero entre 1 y {item.stock}. Se mantiene la cantidad anterior.
+        </small>
+      )}
+    </>
+  );
+}
 
 export default function CartPage() {
   const { user } = useAuth();
-  const { byPharmacy, setQuantity, removeItem, clearPharmacy, clearAll, count } = useCart();
+  const { byPharmacy, removeItem, clearPharmacy, clearAll, count } = useCart();
   const [error, setError] = useState<string | null>(null);
   const [busyPharmacy, setBusyPharmacy] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -136,22 +182,7 @@ export default function CartPage() {
                         <td>{item.productName}</td>
                         <td>{item.price.toFixed(2)} €</td>
                         <td>
-                          <input
-                            className="qty-input"
-                            type="number"
-                            min={1}
-                            max={item.stock}
-                            value={item.quantity}
-                            disabled={busy}
-                            onChange={(event) =>
-                              setQuantity(
-                                item.pharmacyId,
-                                item.productId,
-                                Number(event.target.value) || 0
-                              )
-                            }
-                          />
-                          <span className="muted qty-stock">/ {item.stock}</span>
+                          <QuantityField item={item} busy={busy} />
                         </td>
                         <td>{(item.price * item.quantity).toFixed(2)} €</td>
                         <td>
