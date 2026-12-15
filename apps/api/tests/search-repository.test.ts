@@ -21,6 +21,7 @@ const baseFilters: SearchFilters = {
 
 const databaseRow = {
   stock: 7,
+  updatedAt: new Date('2026-11-19T13:15:00+01:00'),
   price: 4.5,
   product: {
     id: 'product-1',
@@ -57,6 +58,7 @@ describe('prismaSearchRepository', () => {
         pharmacyName: 'Farmacia Central',
         cp: '28001',
         stock: 7,
+        updatedAt: '2026-11-19T12:15:00.000Z',
         price: 4.5,
         lat: 40.4168,
         lng: -3.7038
@@ -87,7 +89,7 @@ describe('prismaSearchRepository', () => {
           categoryId: '22222222-2222-4222-8222-222222222222'
         }
       },
-      select: expect.anything(),
+      select: expect.objectContaining({ updatedAt: true }),
       orderBy: [
         { price: 'desc' },
         { pharmacy: { name: 'asc' } },

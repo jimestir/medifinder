@@ -19,6 +19,7 @@ export interface SearchResultRow {
   pharmacyName: string;
   cp: string;
   stock: number;
+  updatedAt: string;
   price: number;
   lat: number | null;
   lng: number | null;

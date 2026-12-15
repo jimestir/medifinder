@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SearchMap } from '../components/SearchMap';
+import { InventoryUpdate } from '../components/InventoryUpdate';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { ApiError, apiFetch } from '../lib/api';
@@ -297,7 +298,10 @@ export default function HomePage() {
                         <span className="badge warn badge-inline">Requiere receta</span>
                       )}
                     </td>
-                    <td>{row.pharmacyName}</td>
+                    <td>
+                      {row.pharmacyName}
+                      <InventoryUpdate updatedAt={row.updatedAt} />
+                    </td>
                     <td>{row.cp}</td>
                     <td>
                       <span className={available > 0 ? 'badge ok' : 'badge warn'}>

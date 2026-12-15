@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import type { SearchResultRow } from '../types';
+import { InventoryUpdate } from './InventoryUpdate';
 import 'leaflet/dist/leaflet.css';
 
 const markerIcon = L.icon({
@@ -163,6 +164,7 @@ export function SearchMap({
                           <span className="badge warn">Requiere receta</span>
                         )}
                       </span>
+                      <InventoryUpdate updatedAt={item.updatedAt} />
                       {inCart > 0 && (
                         <span className="stock-note">{inCart} en tu carrito</span>
                       )}

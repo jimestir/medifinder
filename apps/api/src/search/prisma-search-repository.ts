@@ -44,6 +44,7 @@ export const prismaSearchRepository: SearchRepository = {
       where: buildWhere(filters),
       select: {
         stock: true,
+        updatedAt: true,
         price: true,
         product: {
           select: { id: true, name: true, ean: true, requiresPrescription: true }
@@ -72,6 +73,7 @@ export const prismaSearchRepository: SearchRepository = {
       pharmacyName: row.pharmacy.name,
       cp: row.pharmacy.cp,
       stock: row.stock,
+      updatedAt: row.updatedAt.toISOString(),
       price: Number(row.price),
       lat: row.pharmacy.lat,
       lng: row.pharmacy.lng

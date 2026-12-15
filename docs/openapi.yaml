@@ -1196,7 +1196,7 @@ components:
     SearchResultRow:
       type: object
       required:
-        [productId, productName, productEan, requiresPrescription, pharmacyId, pharmacyName, cp, stock, price, lat, lng]
+        [productId, productName, productEan, requiresPrescription, pharmacyId, pharmacyName, cp, stock, price, updatedAt, lat, lng]
       properties:
         productId:
           type: string
@@ -1220,6 +1220,10 @@ components:
         stock:
           type: integer
           description: Puede ser 0; el comparador incluye productos sin existencias.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Última modificación del registro de inventario, incluidos cambios de precio o reservas.
         price:
           type: number
         lat:
