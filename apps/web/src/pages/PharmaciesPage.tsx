@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { PharmaciesMap } from '../components/PharmaciesMap';
 import { PharmacyDetailModal } from '../components/PharmacyDetailModal';
 import { ApiError, apiFetch } from '../lib/api';
 import type { Pharmacy } from '../types';
+import { formatDistance, orderPharmacies, type Origin } from '../lib/proximity';
 
 const FALLBACK_IMG =
   'https://images.unsplash.com/photo-1585435557343-3b092031a831?w=400&h=250&fit=crop';
@@ -16,6 +17,36 @@ export default function PharmaciesPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Pharmacy | null>(null);
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const ordered = useMemo(() => orderPharmacies(items, origin), [items, origin]);
+
+  const toggleDistance = () => {
+    setLocationError('');
+    if (origin) {
+      setOrigin(null);
+      return;
+    }
+    if (!navigator.geolocation) {
+      setLocationError('La ubicación no está disponible en este navegador. Puedes filtrar por código postal.');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setOrigin({ lat: coords.latitude, lng: coords.longitude });
+        setLocating(false);
+      },
+      (cause) => {
+        setLocating(false);
+        setLocationError(cause.code === 1
+          ? 'No se ha permitido el acceso a tu ubicación. Puedes filtrar por código postal.'
+          : 'No se pudo obtener tu ubicación. Vuelve a intentarlo o filtra por código postal.');
+      },
+      { timeout: 10000, maximumAge: 60000 }
+    );
+  };
 
   const load = useCallback(async (postalCode: string) => {
     setLoading(true);
@@ -71,7 +102,7 @@ export default function PharmaciesPage() {
         </div>
       </div>
 
-      <form className="card filters" onSubmit={onSubmit}>
+      <form className="card filters pharmacy-filters" onSubmit={onSubmit}>
         <label>
           Filtrar por código postal
           <input
@@ -89,6 +120,14 @@ export default function PharmaciesPage() {
             Ver todas
           </button>
         )}
+        <button type="button" className="btn ghost" onClick={toggleDistance} disabled={locating}>
+          {locating ? 'Buscando ubicación…' : origin ? 'Volver al orden alfabético' : 'Ordenar por proximidad'}
+        </button>
+        <span className="pharmacy-location-note muted" role="status">
+          {locationError || (origin
+            ? 'De más cerca a más lejos. Las distancias son aproximadas y en línea recta.'
+            : 'Para ordenar por proximidad, MediFinder usa tu ubicación solo en este navegador.')}
+        </span>
       </form>
 
       {error && (
@@ -115,7 +154,7 @@ export default function PharmaciesPage() {
 
           <div className="pharmacies-layout">
             <div className="grid">
-              {items.map((pharmacy) => (
+              {ordered.map(({ pharmacy, meters }) => (
                 <article
                   key={pharmacy.id}
                   className={`card pharmacy-card${
@@ -141,6 +180,7 @@ export default function PharmaciesPage() {
                   </div>
                   <div className="pharmacy-card-body">
                     <h2>{pharmacy.name}</h2>
+                    {origin && <span className="pharmacy-distance">{formatDistance(meters)}</span>}
                     <p>{pharmacy.address}</p>
                     <p className="muted">
                       CP {pharmacy.cp}

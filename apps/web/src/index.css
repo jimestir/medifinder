@@ -163,6 +163,26 @@ h1 {
   grid-template-columns: 1.6fr 1.4fr 0.9fr 1fr auto;
 }
 
+.filters.pharmacy-filters {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.pharmacy-filters label {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.pharmacy-location-note {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+}
+
+.pharmacy-distance {
+  color: var(--brand-dark);
+  font-weight: 700;
+}
+
 .search-actions {
   grid-column: 1 / -1;
   display: flex;
