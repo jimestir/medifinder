@@ -1,7 +1,6 @@
 export type SearchSort = 'price_asc' | 'price_desc';
 
 export interface SearchFilters {
-  inStock?: boolean;
   q?: string;
   cp?: string;
   pharmacyId?: string;

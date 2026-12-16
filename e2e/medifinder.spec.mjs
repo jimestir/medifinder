@@ -47,11 +47,20 @@ test('CP-02 · Sin resultados', async ({page}) => {
 });
 test('CP-03 · Excluir agotados', async ({page}) => {
   await search(page,'Paracetamol');
-  await expect(row(page,'Retiro')).toBeVisible();
-  await page.getByLabel('Solo productos con stock').check();
-  await button(page,'Comparar').click();
-  await expect(row(page,'Retiro')).toHaveCount(0);
   await expect(row(page,'Paracetamol')).toHaveCount(3);
+  await expect(page.getByLabel('Solo productos con stock')).toHaveCount(0);
+  await expect(row(page,'Retiro')).toHaveCount(0);
+  await page.goto('/?q=Paracetamol&inStock=false');
+  await expect(row(page,'Paracetamol')).toHaveCount(3);
+  await expect(row(page,'Retiro')).toHaveCount(0);
+});
+test('Recuperar la búsqueda tras una interrupción de red', async ({page}) => {
+  await page.route('**/api/search?*', route => route.abort('failed'), { times: 1 });
+  await search(page,'Paracetamol');
+  await expect(page.getByText(/No se pudo conectar con el buscador/)).toBeVisible();
+  await button(page,'Comparar').click();
+  await expect(row(page,'Paracetamol')).toHaveCount(3);
+  await expect(page.getByText(/No se pudo conectar con el buscador/)).toHaveCount(0);
 });
 test('CP-04 · Añadir y modificar cantidad', async ({page}) => {
   await cart(page);

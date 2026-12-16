@@ -8,7 +8,7 @@ import type {
 
 function buildWhere(filters: SearchFilters): Prisma.InventoryWhereInput {
   const where: Prisma.InventoryWhereInput = {
-    stock: filters.inStock ? { gt: 0 } : { gte: 0 }
+    stock: { gt: 0 }
   };
 
   if (filters.pharmacyId) {
@@ -69,7 +69,7 @@ export const prismaSearchRepository: SearchRepository = {
     if (productIds.length && !filters.pharmacyId) {
       const groups = await prisma.inventory.groupBy({
         by: ['productId'],
-        where: { ...buildWhere({ ...filters, inStock: true }), productId: { in: productIds } },
+        where: { ...buildWhere(filters), productId: { in: productIds } },
         _min: { price: true },
         _max: { price: true },
         _count: { _all: true }

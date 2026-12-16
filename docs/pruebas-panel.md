@@ -23,7 +23,7 @@ El informe queda en `playwright-report/index.html`. Para ver las capturas con su
 |---|---|---|
 | CP-01 | Comparar protector solar | Tres ofertas. Chamberí muestra 2,30 € de ahorro frente al máximo disponible. |
 | CP-02 | Buscar inexistenteXYZ | Aparece un mensaje sin resultados. |
-| CP-03 | Filtrar paracetamol con stock | Retiro desaparece y quedan tres ofertas. |
+| CP-03 | Buscar paracetamol | Aparecen tres ofertas disponibles. Retiro queda excluida automáticamente. |
 | CP-04 | Añadir dos unidades de paracetamol en Central | El subtotal de la línea es 9,90 €. |
 | CP-05 | Reservar protector solar y buscar solar en activas | Se ve el producto y la cuenta atrás. |
 | CP-06 | Reservar y cancelar paracetamol con el panel abierto | Las existencias pasan de 40 a 39 y vuelven a 40. Se refleja la cancelación en el resumen. |

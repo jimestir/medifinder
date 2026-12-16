@@ -388,8 +388,8 @@ Respuesta:
 ]
 ```
 
-Los productos con stock cero también aparecen en el comparador, para que el
-cliente vea que esa farmacia no tiene disponibilidad.
+El comparador solo muestra ofertas con existencias. Los productos agotados
+siguen visibles en el inventario de la farmacia para facilitar su reposición.
 
 ### Reservas
 

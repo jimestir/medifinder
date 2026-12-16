@@ -48,7 +48,7 @@ describe('prismaSearchRepository', () => {
     findMany.mockResolvedValue([databaseRow]);
     groupBy.mockResolvedValue([{ productId: 'product-1', _min: { price: 4 }, _count: { _all: 2 } }]);
     const rows = await prismaSearchRepository.search({
-      ...baseFilters, inStock: true, cp: '28001', offset: 20, sort: 'price_desc'
+      ...baseFilters, cp: '28001', offset: 20, sort: 'price_desc'
     });
     expect(findMany.mock.calls[0][0].where.stock).toEqual({ gt: 0 });
     expect(groupBy.mock.calls[0][0].where).toEqual({
@@ -119,7 +119,7 @@ describe('prismaSearchRepository', () => {
 
     expect(findMany).toHaveBeenCalledWith({
       where: {
-        stock: { gte: 0 },
+        stock: { gt: 0 },
         pharmacyId: '11111111-1111-4111-8111-111111111111',
         pharmacy: { status: 'APPROVED', cp: '28001' },
         product: {
@@ -147,7 +147,7 @@ describe('prismaSearchRepository', () => {
     const query = findMany.mock.calls[0][0];
 
     expect(query.where).toEqual({
-      stock: { gte: 0 },
+      stock: { gt: 0 },
       pharmacy: { status: 'APPROVED' }
     });
     expect(query.orderBy[0]).toEqual({ price: 'asc' });

@@ -14,7 +14,6 @@ type Sort = 'price_asc' | 'price_desc';
 const PAGE_SIZE = 20;
 
 type SearchFilters = {
-  inStock: boolean;
   q: string;
   cp: string;
   categoryId: string;
@@ -27,7 +26,6 @@ export default function HomePage() {
   const { addItem, items } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState('');
-  const [inStock, setInStock] = useState(false);
   const [cp, setCp] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [pharmacyId, setPharmacyId] = useState('');
@@ -65,7 +63,6 @@ export default function HomePage() {
     setMessage(null);
     try {
       const params = new URLSearchParams();
-      if (filters.inStock) params.set('inStock', 'true');
       if (filters.q.trim()) params.set('q', filters.q.trim());
       if (filters.cp.trim()) params.set('cp', filters.cp.trim());
       if (filters.categoryId) params.set('categoryId', filters.categoryId);
@@ -73,10 +70,27 @@ export default function HomePage() {
       params.set('sort', filters.sort);
       // Una fila adicional permite detectar si queda otra página.
       params.set('limit', String(PAGE_SIZE + 1));
-      params.set('offset', String(offset));
-      const data = await apiFetch<SearchResultRow[]>(`/api/search?${params.toString()}`);
-      if (request !== latestRequest.current) return;
-      const page = data.slice(0, PAGE_SIZE);
+      // Mientras se actualiza la API, una versión anterior puede incluir agotados.
+      const page: SearchResultRow[] = [];
+      let cursor = offset;
+      let more = false;
+      while (true) {
+        params.set('offset', String(cursor));
+        const data = await apiFetch<SearchResultRow[]>('/api/search?' + params.toString());
+        if (request !== latestRequest.current) return;
+        if (!Array.isArray(data)) throw new Error('Invalid search response');
+        for (const row of data) {
+          if (row.stock > 0) {
+            if (page.length === PAGE_SIZE) {
+              more = true;
+              break;
+            }
+            page.push(row);
+          }
+          cursor++;
+        }
+        if (more || data.length <= PAGE_SIZE) break;
+      }
       setRows(previous => {
         if (offset === 0) return page;
         const offers = new Map<string, SearchResultRow>();
@@ -85,14 +99,19 @@ export default function HomePage() {
         }
         return Array.from(offers.values());
       });
-      setNextPage(data.length > PAGE_SIZE ? { filters, offset: offset + PAGE_SIZE } : null);
-      if (offset === 0 && data.length === 0) {
+      setNextPage(more ? { filters, offset: cursor } : null);
+      if (offset === 0 && page.length === 0) {
         setMessage('No encontramos ofertas. Prueba con otro producto o limpia los filtros.');
       }
     } catch (cause) {
       if (request !== latestRequest.current) return;
       if (offset === 0) setRows([]);
-      setError(cause instanceof ApiError ? cause.message : 'No se pudo realizar la búsqueda.');
+      if (cause instanceof ApiError) setError(cause.message);
+      else if (cause instanceof TypeError) {
+        setError('No se pudo conectar con el buscador. Comprueba la conexión y vuelve a intentarlo.');
+      } else {
+        setError('El buscador devolvió una respuesta inesperada. Vuelve a intentarlo en unos instantes.');
+      }
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -123,7 +142,6 @@ export default function HomePage() {
   // botón "Ver stock" de la ficha de una farmacia (/?pharmacyId=...).
   useEffect(() => {
     const initial: SearchFilters = {
-      inStock: searchParams.get('inStock') === 'true',
       q: searchParams.get('q') ?? '',
       cp: searchParams.get('cp') ?? '',
       categoryId: searchParams.get('categoryId') ?? '',
@@ -132,14 +150,13 @@ export default function HomePage() {
     };
 
     setQ(initial.q);
-    setInStock(initial.inStock);
     setCp(initial.cp);
     setCategoryId(initial.categoryId);
     setPharmacyId(initial.pharmacyId);
     setSort(initial.sort);
 
     const hasFilters =
-      initial.q || initial.cp || initial.categoryId || initial.pharmacyId || initial.inStock;
+      initial.q || initial.cp || initial.categoryId || initial.pharmacyId;
     if (hasFilters) {
       void runSearch(initial);
     }
@@ -148,15 +165,14 @@ export default function HomePage() {
 
   const onSearch = (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    void runSearch({ q, cp, categoryId, pharmacyId, sort, inStock });
+    void runSearch({ q, cp, categoryId, pharmacyId, sort });
   };
 
   const clearFilters = () => {
     const defaults: SearchFilters = {
-      q: '', cp: '', categoryId: '', pharmacyId: '', sort: 'price_asc', inStock: false
+      q: '', cp: '', categoryId: '', pharmacyId: '', sort: 'price_asc'
     };
     setQ(defaults.q);
-    setInStock(defaults.inStock);
     setCp(defaults.cp);
     setCategoryId(defaults.categoryId);
     setPharmacyId(defaults.pharmacyId);
@@ -217,7 +233,7 @@ export default function HomePage() {
         <ProductSearch products={products} categoryId={categoryId} value={q} onChange={setQ}
           onSelect={name => {
             setQ(name);
-            void runSearch({ q: name, cp, categoryId, pharmacyId, sort, inStock });
+            void runSearch({ q: name, cp, categoryId, pharmacyId, sort });
           }}
         />
         <label>
@@ -254,10 +270,6 @@ export default function HomePage() {
           </select>
         </label>
         <div className="search-actions">
-          <label className="stock-filter">
-            <input type="checkbox" checked={inStock} onChange={event => setInStock(event.target.checked)} />
-            Solo productos con stock
-          </label>
           <button className="btn" type="submit" disabled={loading}>
             {loading ? 'Buscando…' : 'Comparar'}
           </button>

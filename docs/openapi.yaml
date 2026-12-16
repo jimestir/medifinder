@@ -545,8 +545,8 @@ paths:
       tags: [Search]
       summary: Comparador de precios y stock
       description: >-
-        Devuelve una fila por producto y farmacia. Incluye inventario con stock
-        cero, de modo que el cliente vea qué farmacias no tienen disponibilidad.
+        Solo devuelve ofertas con existencias, una por producto y farmacia.
+        Se excluyen los agotados antes de paginar y comparar los precios.
         La búsqueda por nombre usa un índice GIN con pg_trgm y el filtro por CP
         usa un índice B-tree.
       operationId: searchCompare
