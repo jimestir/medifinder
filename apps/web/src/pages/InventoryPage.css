@@ -1,0 +1,48 @@
+.inv-summary summary { cursor: pointer; font-weight: 700; }
+.inv-summary dl, .inv-charts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap: 1rem; }
+.inv-summary dl div { border-left: 3px solid #148477; padding-left: .75rem; }
+.inv-summary dd { margin: .25rem 0 0; font-size: 1.25rem; font-weight: bold; }
+.inv-bar { display: grid; align-items: center; grid-template-columns: 1fr 1fr auto; gap: .75rem; margin-bottom: .35rem; overflow-wrap: anywhere; }
+.inv-bar meter { width: 100%; }
+.inventory-page,
+.inventory-page > .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.inventory-editor h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.inventory-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.9rem;
+}
+
+.inventory-fields label,
+.inventory-fields input,
+.inventory-fields select {
+  min-width: 0;
+}
+
+.inventory-controls {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+}
+
+@media (max-width: 920px) {
+  .inventory-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-editor label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 540px) {
+  .inventory-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

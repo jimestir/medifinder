@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePharmacyEvents } from '../hooks/usePharmacyEvents';
+import { filterGroups } from '../lib/panel';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -71,36 +73,58 @@ export default function ReservationsPage() {
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [order, setOrder] = useState('desc');
+  const visible = filterGroups(groups, query, filter, order, now);
 
   const canPickup = user?.role === 'PHARMACY' || user?.role === 'ADMIN';
   const isClient = user?.role === 'CLIENT';
+  const isPharmacy = user?.role === 'PHARMACY';
+  const latestLoad = useRef(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // El mensaje de éxito llega desde el carrito; se limpia del historial para
   // que no reaparezca al recargar.
   useEffect(() => {
     if (!location.state) return;
-    navigate(location.pathname, { replace: true, state: null });
-  }, [location.state, location.pathname, navigate]);
+    navigate(location.pathname + location.hash, { replace: true, state: null });
+  }, [location.state, location.pathname, location.hash, navigate]);
 
   const load = useCallback(async (silent = false) => {
+    const request = ++latestLoad.current;
     if (!silent) {
       setLoading(true);
     }
-    setError(null);
+    if (!silent) setError(null);
     try {
-      setGroups(await listReservationGroups());
+      const current = await listReservationGroups();
+      if (request !== latestLoad.current) return;
+      setGroups(current);
+      setLoadError(null);
     } catch (cause) {
-      setError(reservationErrorMessage(cause, 'No se pudieron cargar las reservas.'));
-    } finally {
-      if (!silent) {
-        setLoading(false);
+      if (request === latestLoad.current) {
+        setLoadError(reservationErrorMessage(cause, 'No se pudieron cargar las reservas.'));
       }
+    } finally {
+      if (request === latestLoad.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Al conectar se recuperan también los cambios ocurridos durante el corte.
+  const { state, reconnect } = usePharmacyEvents(isPharmacy, event => {
+    if (event.type !== 'inventory.updated') void load(true);
+  }, () => void load(true));
+
+  const targetId = location.hash.slice(1);
+  const targetVisible = !loading && groups.some(group => 'reserva-' + group.id === targetId);
+  useEffect(() => {
+    if (targetVisible) document.getElementById(targetId)?.scrollIntoView({ block: 'center' });
+  }, [targetId, targetVisible]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -115,12 +139,13 @@ export default function ReservationsPage() {
         isActiveGroup(group.status) &&
         group.items.some((item) => isActiveItem(item.status))
     );
-    if (!hasPendingItems) {
+    if (!hasPendingItems && !isPharmacy) {
       return;
     }
-    const id = window.setInterval(() => void load(true), 60_000);
+    const interval = isPharmacy && state !== 'open' ? 15000 : 60000;
+    const id = window.setInterval(() => void load(true), interval);
     return () => window.clearInterval(id);
-  }, [groups, load]);
+  }, [groups, load, isPharmacy, state]);
 
   const selectedIds = (groupId: string) => [...(selected[groupId] ?? EMPTY_SELECTION)];
 
@@ -235,6 +260,16 @@ export default function ReservationsPage() {
         </button>
       </div>
 
+      {isPharmacy && state === 'retrying' && (
+        <div className="alert" role="status">
+          Conexión interrumpida. Mientras se recupera, consultamos las reservas cada 15 segundos.{' '}
+          <button type="button" className="btn small ghost" onClick={reconnect}>Reconectar</button>
+        </div>
+      )}
+      {isPharmacy && state === 'denied' && (
+        <p className="alert error" role="alert">No se pudo abrir la actividad en vivo. Revisa tu sesión.</p>
+      )}
+      {loadError && <p className="alert error" role="alert">{loadError}</p>}
       {error && (
         <div className="alert error" role="alert">
           {error}
@@ -246,6 +281,29 @@ export default function ReservationsPage() {
         </div>
       )}
 
+      <div className="card row-actions">
+        <label>Buscar producto<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
+        <label>Estado de la reserva
+          <select value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">Todas</option>
+            <option value="CONFIRMED">Activas</option>
+            <option value="urgent">Caducan en 5 minutos o menos</option>
+            <option value="PICKED_UP">Recogidas total o parcialmente</option>
+            <option value="CANCELLED">Canceladas</option>
+            <option value="EXPIRED">Caducadas</option>
+          </select>
+        </label>
+        <label>Fecha de creación
+          <select value={order} onChange={e => setOrder(e.target.value)}>
+            <option value="desc">Más recientes primero</option>
+            <option value="asc">Más antiguas primero</option>
+          </select>
+        </label>
+        <button type="button" className="btn ghost" onClick={() => {
+          setQuery(''); setFilter(''); setOrder('desc');
+        }}>Limpiar filtros</button>
+        <span role="status">{visible.length} de {groups.length} reservas</span>
+      </div>
       {loading ? (
         <p className="muted">Cargando reservas…</p>
       ) : groups.length === 0 ? (
@@ -258,7 +316,8 @@ export default function ReservationsPage() {
           )}
         </div>
       ) : (
-        groups.map((group) => {
+        !visible.length ? <p className="card">No hay reservas con estos filtros.</p> :
+        visible.map((group) => {
           const activeItems = group.items.filter((item) => isActiveItem(item.status));
           const hasActive = activeItems.length > 0;
           const remainingMs = new Date(group.expiresAt).getTime() - now;
@@ -271,7 +330,7 @@ export default function ReservationsPage() {
           const busy = busyId === group.id;
 
           return (
-            <div key={group.id} className="card stack reservation-group">
+            <div id={'reserva-' + group.id} key={group.id} className="card stack reservation-group">
               <div className="cart-group-head">
                 <div>
                   <h2>{group.pharmacyName ?? group.pharmacyId.slice(0, 8)}</h2>

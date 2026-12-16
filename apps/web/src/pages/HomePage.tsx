@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SearchMap } from '../components/SearchMap';
+import { ProductSearch } from '../components/ProductSearch';
+import { stockBadge } from '../lib/stock';
+import { InventoryUpdate } from '../components/InventoryUpdate';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { ApiError, apiFetch } from '../lib/api';
 import type { Category, Pharmacy, Product, SearchResultRow } from '../types';
 
 type Sort = 'price_asc' | 'price_desc';
+const PAGE_SIZE = 20;
 
 type SearchFilters = {
   q: string;
@@ -20,15 +24,18 @@ type SearchFilters = {
 export default function HomePage() {
   const { user } = useAuth();
   const { addItem, items } = useCart();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [cp, setCp] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [pharmacyId, setPharmacyId] = useState('');
   const [sort, setSort] = useState<Sort>('price_asc');
   const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
+  const [nextPage, setNextPage] = useState<{ filters: SearchFilters; offset: number } | null>(null);
+  const latestRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -48,7 +55,9 @@ export default function HomePage() {
     return map;
   }, [items]);
 
-  const runSearch = useCallback(async (filters: SearchFilters) => {
+  const runSearch = useCallback(async (filters: SearchFilters, offset = 0) => {
+    const request = ++latestRequest.current;
+    if (offset === 0) setNextPage(null);
     setLoading(true);
     setError(null);
     setMessage(null);
@@ -59,22 +68,59 @@ export default function HomePage() {
       if (filters.categoryId) params.set('categoryId', filters.categoryId);
       if (filters.pharmacyId) params.set('pharmacyId', filters.pharmacyId);
       params.set('sort', filters.sort);
-      const data = await apiFetch<SearchResultRow[]>(`/api/search?${params.toString()}`);
-      setRows(data);
-      if (data.length === 0) {
-        setMessage('Sin resultados para esa búsqueda.');
+      // Una fila adicional permite detectar si queda otra página.
+      params.set('limit', String(PAGE_SIZE + 1));
+      // Mientras se actualiza la API, una versión anterior puede incluir agotados.
+      const page: SearchResultRow[] = [];
+      let cursor = offset;
+      let more = false;
+      while (true) {
+        params.set('offset', String(cursor));
+        const data = await apiFetch<SearchResultRow[]>('/api/search?' + params.toString());
+        if (request !== latestRequest.current) return;
+        if (!Array.isArray(data)) throw new Error('Invalid search response');
+        for (const row of data) {
+          if (row.stock > 0) {
+            if (page.length === PAGE_SIZE) {
+              more = true;
+              break;
+            }
+            page.push(row);
+          }
+          cursor++;
+        }
+        if (more || data.length <= PAGE_SIZE) break;
+      }
+      setRows(previous => {
+        if (offset === 0) return page;
+        const offers = new Map<string, SearchResultRow>();
+        for (const row of [...previous, ...page]) {
+          offers.set(`${row.pharmacyId}:${row.productId}`, row);
+        }
+        return Array.from(offers.values());
+      });
+      setNextPage(more ? { filters, offset: cursor } : null);
+      if (offset === 0 && page.length === 0) {
+        setMessage('No encontramos ofertas. Prueba con otro producto o limpia los filtros.');
       }
     } catch (cause) {
-      setRows([]);
-      setError(cause instanceof ApiError ? cause.message : 'No se pudo realizar la búsqueda.');
+      if (request !== latestRequest.current) return;
+      if (offset === 0) setRows([]);
+      if (cause instanceof ApiError) setError(cause.message);
+      else if (cause instanceof TypeError) {
+        setError('No se pudo conectar con el buscador. Comprueba la conexión y vuelve a intentarlo.');
+      } else {
+        setError('El buscador devolvió una respuesta inesperada. Vuelve a intentarlo en unos instantes.');
+      }
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     apiFetch<Product[]>('/api/products')
       .then((products) => {
+        setProducts(products);
         const unique = new Map<string, Category>();
         for (const product of products) {
           if (product.category) {
@@ -120,6 +166,21 @@ export default function HomePage() {
   const onSearch = (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     void runSearch({ q, cp, categoryId, pharmacyId, sort });
+  };
+
+  const clearFilters = () => {
+    const defaults: SearchFilters = {
+      q: '', cp: '', categoryId: '', pharmacyId: '', sort: 'price_asc'
+    };
+    setQ(defaults.q);
+    setCp(defaults.cp);
+    setCategoryId(defaults.categoryId);
+    setPharmacyId(defaults.pharmacyId);
+    setSort(defaults.sort);
+    const params = new URLSearchParams(searchParams);
+    for (const key of Object.keys(defaults)) params.delete(key);
+    if (params.size !== searchParams.size) setSearchParams(params, { replace: true });
+    void runSearch(defaults);
   };
 
   const addToCart = (row: SearchResultRow) => {
@@ -169,14 +230,12 @@ export default function HomePage() {
       </div>
 
       <form className="card filters filters-extended" onSubmit={onSearch}>
-        <label>
-          Producto
-          <input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="ej. paracetamol, vitamina… (vacío = todos)"
-          />
-        </label>
+        <ProductSearch products={products} categoryId={categoryId} value={q} onChange={setQ}
+          onSelect={name => {
+            setQ(name);
+            void runSearch({ q: name, cp, categoryId, pharmacyId, sort });
+          }}
+        />
         <label>
           Categoría
           <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
@@ -210,9 +269,14 @@ export default function HomePage() {
             <option value="price_desc">Mayor a menor</option>
           </select>
         </label>
-        <button className="btn" type="submit" disabled={loading}>
-          {loading ? 'Buscando…' : 'Comparar'}
-        </button>
+        <div className="search-actions">
+          <button className="btn" type="submit" disabled={loading}>
+            {loading ? 'Buscando…' : 'Comparar'}
+          </button>
+          <button className="btn ghost" type="button" disabled={loading} onClick={clearFilters}>
+            Limpiar filtros
+          </button>
+        </div>
       </form>
 
       {error && (
@@ -221,7 +285,7 @@ export default function HomePage() {
         </div>
       )}
       {message && (
-        <div className="alert ok" role="status">
+        <div className={rows.length ? 'alert ok' : 'muted'} role="status">
           {message}
         </div>
       )}
@@ -279,6 +343,7 @@ export default function HomePage() {
               {rows.map((row) => {
                 const inCart = cartQuantities.get(`${row.pharmacyId}:${row.productId}`) ?? 0;
                 const available = Math.max(0, row.stock - inCart);
+                const badge = stockBadge(row.stock);
                 const title = row.requiresPrescription
                   ? 'Este producto requiere receta'
                   : !canReserve
@@ -297,17 +362,22 @@ export default function HomePage() {
                         <span className="badge warn badge-inline">Requiere receta</span>
                       )}
                     </td>
-                    <td>{row.pharmacyName}</td>
+                    <td>
+                      {row.pharmacyName}
+                      <InventoryUpdate updatedAt={row.updatedAt} />
+                    </td>
                     <td>{row.cp}</td>
                     <td>
-                      <span className={available > 0 ? 'badge ok' : 'badge warn'}>
-                        {available}
-                      </span>
+                      <span className={`badge ${badge.tone}`}>{badge.text}</span>
                       {inCart > 0 && (
-                        <span className="stock-note">{inCart} en tu carrito</span>
+                        <span className="stock-note">{inCart} en tu carrito · Puedes añadir {available} más</span>
                       )}
                     </td>
-                    <td>{row.price.toFixed(2)} €</td>
+                    <td>
+                      {row.price.toFixed(2)} €
+                      {row.bestPrice && <span className="badge ok badge-inline">Mejor precio</span>}
+                      {!!row.savings && <div><small>Ahorras {row.savings.toFixed(2).replace('.', ',')} € frente a la oferta más cara con stock de esta búsqueda.</small></div>}
+                    </td>
                     <td>
                       <button
                         type="button"
@@ -322,7 +392,7 @@ export default function HomePage() {
                   </tr>
                 );
               })}
-              {rows.length === 0 && !loading && (
+              {rows.length === 0 && !loading && !error && !message && (
                 <tr>
                   <td colSpan={6} className="muted center">
                     Ejecuta una búsqueda para comparar stock y precios entre farmacias.
@@ -331,6 +401,21 @@ export default function HomePage() {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className="view-toggle">
+          <span role="status">{rows.length === 1 ? '1 oferta' : `${rows.length} ofertas`}</span>
+          {nextPage && (
+            <button
+              type="button"
+              className="btn small"
+              disabled={loading}
+              onClick={() => runSearch(nextPage.filters, nextPage.offset)}
+            >
+              {loading ? 'Cargando…' : 'Ver más'}
+            </button>
+          )}
         </div>
       )}
     </section>

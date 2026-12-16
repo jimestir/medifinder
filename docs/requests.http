@@ -70,7 +70,7 @@ GET {{baseUrl}}/products?q=Paracetamol
 GET {{baseUrl}}/inventory
 Authorization: Bearer {{loginPharmacy.response.body.token}}
 
-### 8. Crear/actualizar stock (200; repetir y ver que 'version' sube)
+### 8. Alta sin version (200 si es nuevo, 409 si ya existe)
 PUT {{baseUrl}}/inventory
 Authorization: Bearer {{loginPharmacy.response.body.token}}
 Content-Type: application/json
@@ -79,6 +79,18 @@ Content-Type: application/json
   "productId": "{{productos.response.body.$[0].id}}",
   "stock": 10,
   "price": 5.25
+}
+
+### 8b. Edición. Usar la versión del GET para este producto. Repetir con la misma versión devuelve 409.
+PUT {{baseUrl}}/inventory
+Authorization: Bearer {{loginPharmacy.response.body.token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productos.response.body.$[0].id}}",
+  "stock": 10,
+  "price": 5.25,
+  "version": 1
 }
 
 ### 9. Stock negativo (esperado 400)

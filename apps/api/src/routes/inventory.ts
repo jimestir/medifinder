@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { eventHub } from '../events/hub.js';
@@ -120,27 +120,19 @@ inventoryRouter.put(
         return;
       }
 
-      const row = await prisma.inventory.upsert({
-        where: {
-          pharmacyId_productId: {
-            pharmacyId: user.pharmacyId,
-            productId: body.productId
-          }
-        },
-        create: {
-          pharmacyId: user.pharmacyId,
-          productId: body.productId,
-          stock: body.stock,
-          price: body.price,
-          version: 1
-        },
-        update: {
-          stock: body.stock,
-          price: body.price,
-          version: { increment: 1 }
-        },
-        select: inventorySelect
-      });
+      const key = { pharmacyId: user.pharmacyId, productId: body.productId };
+      const values = { stock: body.stock, price: body.price };
+      // La versión se compara en la propia escritura para evitar carreras con reservas.
+      const row = body.version === undefined
+        ? await prisma.inventory.create({
+            data: { ...key, ...values },
+            select: inventorySelect
+          })
+        : await prisma.inventory.update({
+            where: { pharmacyId_productId: key, version: body.version },
+            data: { ...values, version: { increment: 1 } },
+            select: inventorySelect
+          });
 
       const updated = toInventoryItem(row);
       eventHub.publish({
@@ -156,7 +148,14 @@ inventoryRouter.put(
 
       res.json(updated);
     } catch (error) {
-      console.error('upsertInventory error:', error);
+      if (error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === 'P2002' || error.code === 'P2025')) {
+        res.status(409).json({
+          error: 'El inventario ha cambiado. Revisa las existencias y el precio antes de guardar.'
+        });
+        return;
+      }
+      console.error('saveInventory error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
   }

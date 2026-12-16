@@ -52,7 +52,14 @@ const groupSelect = {
   }
 } as const;
 
+class OfferChanged extends Error {
+  constructor(readonly productId: string, readonly price: number, readonly stock: number) {
+    super('Offer changed');
+  }
+}
+
 type InventoryLockRow = {
+  price: Prisma.Decimal;
   id: string;
   stock: number;
   version: number;
@@ -154,10 +161,11 @@ async function deductStock(
   tx: Prisma.TransactionClient,
   pharmacyId: string,
   productId: string,
-  quantity: number
+  quantity: number,
+  expectedPrice?: number
 ) {
   const locked = await tx.$queryRaw<InventoryLockRow[]>`
-    SELECT id, stock, version
+    SELECT id, stock, version, price
     FROM inventory
     WHERE pharmacy_id = ${pharmacyId}::uuid
       AND product_id = ${productId}::uuid
@@ -171,6 +179,9 @@ async function deductStock(
     });
   }
 
+  if (expectedPrice !== undefined && (Number(inventory.price) !== expectedPrice || inventory.stock < quantity)) {
+    throw new OfferChanged(productId, Number(inventory.price), inventory.stock);
+  }
   if (inventory.stock < quantity) {
     throw Object.assign(new Error('Insufficient stock'), {
       code: 'CONFLICT'
@@ -245,7 +256,15 @@ reservationsRouter.post(
     const body = req.body as ReservationGroupCreateInput;
 
     const merged = new Map<string, number>();
+    const prices = new Map<string, number>();
     for (const item of body.items) {
+      if (item.expectedPrice !== undefined) {
+        if (prices.has(item.productId) && prices.get(item.productId) !== item.expectedPrice) {
+          res.status(400).json({ error: 'Conflicting prices' });
+          return;
+        }
+        prices.set(item.productId, item.expectedPrice);
+      }
       merged.set(
         item.productId,
         (merged.get(item.productId) ?? 0) + item.quantity
@@ -296,7 +315,7 @@ reservationsRouter.post(
 
       const group = await prisma.$transaction(async (tx) => {
         for (const item of items) {
-          await deductStock(tx, body.pharmacyId, item.productId, item.quantity);
+          await deductStock(tx, body.pharmacyId, item.productId, item.quantity, prices.get(item.productId));
         }
 
         return tx.reservationGroup.create({
@@ -330,6 +349,11 @@ reservationsRouter.post(
 
       res.status(201).json(created);
     } catch (error) {
+      if (error instanceof OfferChanged) {
+        const { productId, price, stock } = error;
+        res.status(409).json({ error: error.message, offer: { productId, price, stock } });
+        return;
+      }
       const code = (error as { code?: string }).code;
       if (code === 'NOT_FOUND') {
         res

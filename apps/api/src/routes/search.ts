@@ -51,6 +51,12 @@ export function createSearchRouter(repository: SearchRepository) {
       MAX_LIMIT
     );
     const offset = parseInteger(getSingleQueryValue(req.query.offset), 0, 0);
+    // Aceptamos el parámetro antiguo, pero nunca permite mostrar agotados.
+    const inStock = req.query.inStock;
+    if (inStock !== undefined && inStock !== 'true' && inStock !== 'false') {
+      res.status(400).json({ error: 'inStock must be true or false' });
+      return;
+    }
 
     if (categoryId && !UUID_RE.test(categoryId)) {
       res.status(400).json({ error: 'categoryId must be a valid UUID' });

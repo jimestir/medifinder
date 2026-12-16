@@ -56,6 +56,8 @@ export interface Product {
 }
 
 export interface SearchResultRow {
+  bestPrice: boolean;
+  savings?: number;
   productId: string;
   productName: string;
   productEan: string | null;
@@ -64,6 +66,7 @@ export interface SearchResultRow {
   pharmacyName: string;
   cp: string;
   stock: number;
+  updatedAt: string;
   price: number;
   lat: number | null;
   lng: number | null;

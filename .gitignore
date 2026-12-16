@@ -2,3 +2,5 @@
 node_modules/
 dist/
 *.stackdump
+/playwright-report/
+/test-results/

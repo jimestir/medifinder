@@ -545,8 +545,8 @@ paths:
       tags: [Search]
       summary: Comparador de precios y stock
       description: >-
-        Devuelve una fila por producto y farmacia. Incluye inventario con stock
-        cero, de modo que el cliente vea qué farmacias no tienen disponibilidad.
+        Solo devuelve ofertas con existencias, una por producto y farmacia.
+        Se excluyen los agotados antes de paginar y comparar los precios.
         La búsqueda por nombre usa un índice GIN con pg_trgm y el filtro por CP
         usa un índice B-tree.
       operationId: searchCompare
@@ -1196,7 +1196,7 @@ components:
     SearchResultRow:
       type: object
       required:
-        [productId, productName, productEan, requiresPrescription, pharmacyId, pharmacyName, cp, stock, price, lat, lng]
+        [productId, productName, productEan, requiresPrescription, pharmacyId, pharmacyName, cp, stock, price, updatedAt, lat, lng]
       properties:
         productId:
           type: string
@@ -1220,6 +1220,10 @@ components:
         stock:
           type: integer
           description: Puede ser 0; el comparador incluye productos sin existencias.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Última modificación del registro de inventario, incluidos cambios de precio o reservas.
         price:
           type: number
         lat:

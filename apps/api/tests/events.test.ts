@@ -1,4 +1,5 @@
 import express from 'express';
+import { Prisma } from '@prisma/client';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -24,7 +25,7 @@ const mocks = vi.hoisted(() => {
     $transaction: vi.fn(),
     pharmacy: { findUnique: vi.fn() },
     product: { findUnique: vi.fn(), findMany: vi.fn() },
-    inventory: { upsert: vi.fn() }
+    inventory: { create: vi.fn(), update: vi.fn() }
   };
 
   return { tx, prisma };
@@ -259,9 +260,9 @@ describe('event publishing', () => {
     );
   });
 
-  it('publishes inventory.updated after upserting stock', async () => {
+  it('publishes inventory.updated after a versioned edit', async () => {
     mocks.prisma.product.findUnique.mockResolvedValue({ id: productId });
-    mocks.prisma.inventory.upsert.mockResolvedValue({
+    mocks.prisma.inventory.update.mockResolvedValue({
       id: 'inventory-1',
       pharmacyId,
       productId,
@@ -276,9 +277,13 @@ describe('event publishing', () => {
     const response = await request(inventoryApp())
       .put('/api/inventory')
       .set('Authorization', `Bearer ${tokenFor('PHARMACY', { pharmacyId })}`)
-      .send({ productId, stock: 10, price: 5.25 });
+      .send({ productId, stock: 10, price: 5.25, version: 1 });
 
     expect(response.status).toBe(200);
+    expect(mocks.prisma.inventory.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { pharmacyId_productId: { pharmacyId, productId }, version: 1 },
+      data: { stock: 10, price: 5.25, version: { increment: 1 } }
+    }));
     expect(publish).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'inventory.updated',
@@ -287,4 +292,44 @@ describe('event publishing', () => {
       })
     );
   });
+
+  function writeInventory(extra: Record<string, unknown> = {}) {
+    return request(inventoryApp()).put('/api/inventory')
+      .set('Authorization', 'Bearer ' + tokenFor('PHARMACY', { pharmacyId }))
+      .send({ productId, stock: 0, price: 14.95, ...extra });
+  }
+
+  it('creates a new inventory row without a version', async () => {
+    mocks.prisma.product.findUnique.mockResolvedValue({ id: productId });
+    mocks.prisma.inventory.create.mockResolvedValue({
+      id: 'item', pharmacyId, productId, stock: 0, price: 14.95, version: 1, updatedAt: new Date()
+    });
+    const result = await writeInventory();
+    expect(result.status).toBe(200);
+    expect(result.body.version).toBe(1);
+    expect(mocks.prisma.inventory.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: { pharmacyId, productId, stock: 0, price: 14.95 }
+    }));
+  });
+
+  it.each(['P2025', 'P2002'])('returns 409 without publishing on conflict %s', async code => {
+    vi.clearAllMocks();
+    mocks.prisma.product.findUnique.mockResolvedValue({ id: productId });
+    const publish = vi.spyOn(eventHub, 'publish');
+    const edit = code === 'P2025';
+    const operation = edit ? mocks.prisma.inventory.update : mocks.prisma.inventory.create;
+    operation.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('Conflict', {
+      code, clientVersion: 'test'
+    }));
+    const response = await writeInventory(edit ? { version: 1 } : {});
+    expect(response.status).toBe(409);
+    expect(publish).not.toHaveBeenCalled();
+    expect(edit ? mocks.prisma.inventory.create : mocks.prisma.inventory.update).not.toHaveBeenCalled();
+  });
+
+  it.each([{ version: 0 }, { version: 1.5 }, { stock: -1 }, { price: 1.234 }])(
+    'rejects invalid inventory values %j', async fields => {
+      expect((await writeInventory(fields)).status).toBe(400);
+    }
+  );
 });

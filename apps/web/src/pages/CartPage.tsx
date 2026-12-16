@@ -1,12 +1,62 @@
 import { useState } from 'react';
+import { ApiError } from '../lib/api';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { createReservationGroup, reservationErrorMessage } from '../lib/reservations';
+import { parseQuantity } from '../lib/quantity';
+import type { CartItem } from '../types';
+
+function QuantityField({ item, busy }: { item: CartItem; busy: boolean }) {
+  const { setQuantity } = useCart();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+
+  function commit() {
+    if (draft === null) return;
+    const quantity = parseQuantity(draft, item.stock);
+    setInvalid(quantity === null);
+    setDraft(null);
+    if (quantity !== null) setQuantity(item.pharmacyId, item.productId, quantity);
+  }
+
+  return (
+    <>
+      <input
+        className="qty-input"
+        aria-label={`Cantidad de ${item.productName} en ${item.pharmacyName}`}
+        type="number" min={1} max={item.stock} step={1}
+        value={draft ?? item.quantity}
+        disabled={busy || item.stock === 0}
+        onChange={event => {
+          setInvalid(false);
+          setDraft(event.target.value);
+        }}
+        onBlur={commit}
+        onKeyDown={event => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') {
+            setDraft(null);
+            setInvalid(false);
+          }
+        }}
+      />
+      <span className="muted qty-stock">/ {item.stock}</span>
+      {item.stock < item.quantity && <small className="quantity-error">
+        {item.stock ? 'Reduce la cantidad antes de reservar.' : 'Producto agotado. Retíralo del carrito.'}
+      </small>}
+      {invalid && (
+        <small role="alert" className="quantity-error">
+          Introduce un número entero entre 1 y {item.stock}. Se mantiene la cantidad anterior.
+        </small>
+      )}
+    </>
+  );
+}
 
 export default function CartPage() {
   const { user } = useAuth();
-  const { byPharmacy, setQuantity, removeItem, clearPharmacy, clearAll, count } = useCart();
+  const { byPharmacy, removeItem, clearPharmacy, clearAll, count, refreshOffer } = useCart();
   const [error, setError] = useState<string | null>(null);
   const [busyPharmacy, setBusyPharmacy] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -36,7 +86,7 @@ export default function CartPage() {
         pharmacyId,
         items: list.map((item) => ({
           productId: item.productId,
-          quantity: item.quantity
+          quantity: item.quantity, expectedPrice: item.price
         }))
       });
       const name = group.pharmacyName ?? list[0]?.pharmacyName ?? 'la farmacia';
@@ -49,6 +99,18 @@ export default function CartPage() {
         }
       });
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409 && cause.offer) {
+        const offer = cause.offer;
+        const item = list.find(i => i.productId === offer.productId);
+        if (item) {
+          const money = (n: number) => n.toFixed(2).replace('.', ',') + ' €';
+          const price = item.price !== offer.price ? 'El precio ha cambiado de ' + money(item.price) + ' a ' + money(offer.price) + '. ' : '';
+          refreshOffer(pharmacyId, offer);
+          setError(item.productName + ' · ' + price + 'Unidades disponibles: ' + offer.stock +
+            '. No se ha reservado nada. Revisa el carrito antes de volver a reservar.');
+          return;
+        }
+      }
       setError(reservationErrorMessage(cause, 'No se pudo crear la reserva.'));
     } finally {
       setBusyPharmacy(null);
@@ -112,7 +174,7 @@ export default function CartPage() {
                   <button
                     type="button"
                     className="btn"
-                    disabled={busy}
+                    disabled={!!busyPharmacy || list.some(i => i.quantity > i.stock)}
                     onClick={() => void checkout(pharmacyId)}
                   >
                     {busy ? 'Reservando…' : 'Reservar conjunto'}
@@ -136,22 +198,7 @@ export default function CartPage() {
                         <td>{item.productName}</td>
                         <td>{item.price.toFixed(2)} €</td>
                         <td>
-                          <input
-                            className="qty-input"
-                            type="number"
-                            min={1}
-                            max={item.stock}
-                            value={item.quantity}
-                            disabled={busy}
-                            onChange={(event) =>
-                              setQuantity(
-                                item.pharmacyId,
-                                item.productId,
-                                Number(event.target.value) || 0
-                              )
-                            }
-                          />
-                          <span className="muted qty-stock">/ {item.stock}</span>
+                          <QuantityField item={item} busy={busy} />
                         </td>
                         <td>{(item.price * item.quantity).toFixed(2)} €</td>
                         <td>

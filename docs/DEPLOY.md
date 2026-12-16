@@ -89,6 +89,11 @@ VITE_API_URL=https://<api-url>
 Amplify compila esa variable dentro del bundle, así que hay que lanzar un
 **Redeploy** después de guardarla. Comprobar que `CORS_ORIGIN` en Render coincide
 exactamente con el dominio de Amplify (esquema y host, sin barra final).
+Para probar una vista previa de confianza, se pueden indicar varios orígenes
+separados por comas, por ejemplo `https://web.example,https://preview.example`.
+Conservar el dominio principal y retirar el temporal al cerrar la revisión.
+Comprobar que tanto la petición OPTIONS como GET de `/api/search` devuelven
+`Access-Control-Allow-Origin` con el origen exacto de la página que se prueba.
 
 ## 6. Validación local de la imagen
 

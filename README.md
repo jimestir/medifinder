@@ -251,7 +251,7 @@ Base de la API:
 | PATCH | `/api/pharmacies/:id` | Actualiza una farmacia, p. ej. su `status` para aprobarla o rechazarla (requiere rol `ADMIN`) |
 | GET | `/api/products` | Catálogo de productos (filtros `q`, `ean` y `categoryId`); cada producto incluye `category { id, name }` |
 | GET | `/api/inventory` | Inventario de la farmacia autenticada (rol `PHARMACY` o `ADMIN`) |
-| PUT | `/api/inventory` | Crea o actualiza stock y precio (rol `PHARMACY`) |
+| PUT | `/api/inventory` | Alta sin `version`. Para editar, enviar la `version` obtenida con GET junto con `productId`, `stock` y `price`. Un alta duplicada o una versión obsoleta devuelve 409. Volver a consultar y revisar los cambios antes de guardar (rol `PHARMACY`). |
 | GET | `/api/search` | Buscador comparador de precios y stock (filtros `q`, `cp`, `pharmacyId`, `categoryId`, `sort`, `limit`, `offset`) |
 | POST | `/api/reservations/groups` | Crea una reserva para una farmacia (rol `CLIENT`) |
 | GET | `/api/reservations/groups` | Lista reservas del cliente, farmacia o admin |
@@ -388,8 +388,8 @@ Respuesta:
 ]
 ```
 
-Los productos con stock cero también aparecen en el comparador, para que el
-cliente vea que esa farmacia no tiene disponibilidad.
+El comparador solo muestra ofertas con existencias. Los productos agotados
+siguen visibles en el inventario de la farmacia para facilitar su reposición.
 
 ### Reservas
 
