@@ -1,4 +1,4 @@
-const LOW_STOCK_LIMIT = 5;
+export const LOW_STOCK_LIMIT = 5;
 
 export function stockBadge(stock: number) {
   if (stock <= 0) return { tone: 'empty', text: '0 · Sin stock' };

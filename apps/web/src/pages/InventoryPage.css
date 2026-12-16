@@ -1,0 +1,42 @@
+.inventory-page,
+.inventory-page > .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.inventory-editor h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.inventory-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.9rem;
+}
+
+.inventory-fields label,
+.inventory-fields input,
+.inventory-fields select {
+  min-width: 0;
+}
+
+.inventory-controls {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+}
+
+@media (max-width: 920px) {
+  .inventory-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-editor label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 540px) {
+  .inventory-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

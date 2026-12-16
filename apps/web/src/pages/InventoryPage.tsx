@@ -1,166 +1,259 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiFetch } from '../lib/api';
+import { inventoryDraft, visibleInventory, type StockFilter, type InventoryOrder } from '../lib/inventory';
+import { LOW_STOCK_LIMIT, stockBadge } from '../lib/stock';
 import type { InventoryItem, Product } from '../types';
+import './InventoryPage.css';
 
-type Editor = {
-  productId: string;
-  stock: string;
-  price: string;
-};
-
-const EMPTY_EDITOR: Editor = { productId: '', stock: '0', price: '0' };
+const empty = inventoryDraft('', []);
+const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
 export default function InventoryPage() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [editor, setEditor] = useState<Editor>(EMPTY_EDITOR);
+  const [editor, setEditor] = useState(empty);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StockFilter>('all');
+  const [order, setOrder] = useState<InventoryOrder>('recent');
+  const [descending, setDescending] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const [message, setMessage] = useState('');
+  const form = useRef<HTMLFormElement>(null);
 
-  const productsById = useMemo(
-    () => new Map(products.map((product) => [product.id, product])),
-    [products],
-  );
+  const productsById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+  const rows = useMemo(() => visibleInventory(inventory, productsById, query, filter, order, descending),
+    [inventory, productsById, query, filter, order, descending]);
+  const initial = inventoryDraft(editor.productId, inventory);
+  const dirty = initial.stock !== editor.stock || initial.price !== editor.price;
+  const editing = editor.version !== undefined;
+  const busy = loading || saving;
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [items, catalog] = await Promise.all([
-        apiFetch<InventoryItem[]>('/api/inventory'),
-        apiFetch<Product[]>('/api/products'),
-      ]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    Promise.all([
+      apiFetch<InventoryItem[]>('/api/inventory', options),
+      apiFetch<Product[]>('/api/products', options)
+    ]).then(([items, catalog]) => {
+      if (controller.signal.aborted) return;
       setInventory(items);
       setProducts(catalog);
-      setEditor((current) =>
-        current.productId || !catalog[0]
-          ? current
-          : { ...current, productId: catalog[0].id },
-      );
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo cargar el inventario.');
-    } finally {
-      setLoading(false);
-    }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('No se pudo cargar el inventario. Recarga la página para volver a intentarlo.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
-  const setField = (field: keyof Editor, value: string) => {
-    setEditor((current) => ({ ...current, [field]: value }));
-  };
-
-  const editItem = (item: InventoryItem) => {
-    setEditor({ productId: item.productId, stock: String(item.stock), price: String(item.price) });
-    setMessage(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const save = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const stock = Number(editor.stock);
-    const price = Number(editor.price);
-    if (!editor.productId || !Number.isInteger(stock) || stock < 0 || !Number.isFinite(price) || price < 0) {
-      setError('Indica un producto, stock entero igual o superior a 0 y precio válido.');
+  function selectProduct(productId: string) {
+    if (busy) return;
+    if (productId === editor.productId && productId) {
+      form.current?.scrollIntoView({ block: 'center' });
       return;
     }
+    if (dirty && !window.confirm('Tienes cambios sin guardar. ¿Quieres descartarlos?')) return;
+    setEditor(inventoryDraft(productId, inventory));
+    setMessage('');
+    setError('');
+    setConflict(false);
+    if (productId) form.current?.scrollIntoView({ block: 'center' });
+  }
 
-    setSaving(true);
-    setError(null);
-    setMessage(null);
+  async function reloadProduct() {
+    if (dirty && !window.confirm('¿Sustituir tu borrador por las existencias y el precio actuales?')) return;
+    setLoading(true);
     try {
-      await apiFetch<InventoryItem>('/api/inventory', {
+      const current = await apiFetch<InventoryItem[]>('/api/inventory');
+      setInventory(current);
+      setEditor(inventoryDraft(editor.productId, current));
+      setConflict(false);
+      setError('');
+      setMessage('Datos recargados. Revisa las existencias y el precio antes de editar.');
+    } catch {
+      setError('No se pudo actualizar el inventario. El borrador sigue disponible.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || conflict || !editor.productId || !dirty) return;
+    const stock = Number(editor.stock);
+    const price = Number(editor.price);
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const saved = await apiFetch<InventoryItem>('/api/inventory', {
         method: 'PUT',
-        body: JSON.stringify({ productId: editor.productId, stock, price }),
+        body: JSON.stringify({ productId: editor.productId, stock, price, version: editor.version })
       });
-      setMessage('Inventario actualizado correctamente.');
-      await load();
+      setInventory(previous => [saved, ...previous.filter(item => item.productId !== saved.productId)]);
+      setEditor(empty);
+      const name = productsById.get(saved.productId)?.name ?? 'Producto';
+      setMessage(editing ? 'Se han guardado los cambios de «' + name + '».'
+        : 'Se ha añadido «' + name + '» al inventario.');
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'No se pudo guardar el inventario.');
+      if (cause instanceof ApiError && cause.status === 409) {
+        setConflict(true);
+        setError('El inventario ha cambiado desde que lo abriste. Tu borrador sigue visible y no se ha guardado.');
+      } else {
+        setError('No se pudo guardar el producto. Comprueba los datos y vuelve a intentarlo.');
+      }
     } finally {
       setSaving(false);
     }
-  };
+  }
 
   return (
-    <section className="stack">
+    <section className="stack inventory-page">
       <div className="hero">
         <div>
           <p className="eyebrow">Panel de farmacia</p>
           <h1>Inventario</h1>
-          <p className="muted">Actualiza el stock y el precio de los productos de tu farmacia.</p>
+          <p className="muted">Selecciona un producto del catálogo para añadirlo o modificar su stock y precio.</p>
         </div>
       </div>
-
-      {error && <div className="alert error" role="alert">{error}</div>}
-      {message && <div className="alert ok" role="status">{message}</div>}
-
-      <form className="card filters filters-extended" onSubmit={save}>
-        <label>
-          Producto
-          <select value={editor.productId} onChange={(event) => setField('productId', event.target.value)} required>
-            {products.map((product) => (
-              <option key={product.id} value={product.id}>
-                {product.name}{product.ean ? ` · EAN ${product.ean}` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Stock
-          <input type="number" min="0" step="1" value={editor.stock} onChange={(event) => setField('stock', event.target.value)} required />
-        </label>
-        <label>
-          Precio (€)
-          <input type="number" min="0" step="0.01" value={editor.price} onChange={(event) => setField('price', event.target.value)} required />
-        </label>
-        <button className="btn" type="submit" disabled={saving || products.length === 0}>
-          {saving ? 'Guardando…' : 'Guardar'}
-        </button>
+      <form className="card stack inventory-editor" ref={form} onSubmit={save}>
+        <h2>{editing ? 'Editar producto' : 'Añadir producto'}</h2>
+        <div className="inventory-fields">
+          <label>
+            Producto
+            <select value={editor.productId} disabled={busy || !products.length}
+              onChange={event => selectProduct(event.target.value)} required>
+              <option value="">Selecciona un producto</option>
+              {products.map(product => (
+                <option key={product.id} value={product.id}>
+                  {product.name}{product.ean ? ' · ' + product.ean : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Stock
+            <input type="number" min="0" max="2147483647" step="1" required
+              disabled={busy || !editor.productId || conflict} value={editor.stock}
+              onChange={event => setEditor({ ...editor, stock: event.target.value })} />
+          </label>
+          <label>
+            Precio (€)
+            <input type="number" min="0" max="99999999.99" step="0.01" required
+              disabled={busy || !editor.productId || conflict} value={editor.price}
+              onChange={event => setEditor({ ...editor, price: event.target.value })} />
+          </label>
+        </div>
+        {error && <div className="alert error" role="alert">{error}</div>}
+        {message && <div className="alert ok" role="status">{message}</div>}
+        <div className="row-actions">
+          {conflict ? (
+            <button type="button" className="btn" disabled={busy} onClick={reloadProduct}>
+              Recargar datos actuales
+            </button>
+          ) : (
+            <button className="btn" type="submit" disabled={busy || !dirty || !editor.productId}>
+              {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Añadir al inventario'}
+            </button>
+          )}
+          {editor.productId && (
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => selectProduct('')}>
+              Cancelar
+            </button>
+          )}
+        </div>
       </form>
 
-      {loading ? (
-        <p className="loading">Cargando inventario…</p>
-      ) : inventory.length === 0 ? (
-        <div className="card muted">Todavía no hay productos en el inventario de esta farmacia.</div>
-      ) : (
-        <div className="card table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Producto</th>
-                <th>EAN</th>
-                <th>Stock</th>
-                <th>Precio</th>
-                <th>Actualizado</th>
-                <th aria-label="Acciones" />
-              </tr>
-            </thead>
-            <tbody>
-              {inventory.map((item) => {
-                const product = productsById.get(item.productId);
-                const lowStock = item.stock <= 5;
-                return (
-                  <tr key={item.id}>
-                    <td>{product?.name ?? item.productId}</td>
-                    <td className="mono">{product?.ean ?? '—'}</td>
-                    <td><span className={`badge${lowStock ? ' warn' : ' ok'}`}>{item.stock}</span></td>
-                    <td>{item.price.toFixed(2)} €</td>
-                    <td>{new Date(item.updatedAt).toLocaleString()}</td>
-                    <td className="table-actions">
-                      <button className="btn small ghost" type="button" onClick={() => editItem(item)}>Editar</button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <div className="card stack">
+        <div className="inventory-fields inventory-controls">
+          <label>
+            Buscar producto
+            <input type="search" placeholder="Nombre o código EAN" value={query}
+              onChange={event => setQuery(event.target.value)} />
+          </label>
+          <label>
+            Existencias
+            <select value={filter} onChange={event => setFilter(event.target.value as StockFilter)}>
+              <option value="all">Todos</option>
+              <option value="available">Con stock</option>
+              <option value="low">Últimas unidades (1–{LOW_STOCK_LIMIT})</option>
+              <option value="empty">Agotados</option>
+            </select>
+          </label>
+          <label>
+            Ordenar por
+            <select value={order} onChange={event => {
+              setOrder(event.target.value as InventoryOrder);
+              setDescending(event.target.value === 'recent');
+            }}>
+              <option value="recent">Actualización</option>
+              <option value="name">Nombre</option>
+              <option value="price">Precio</option>
+              <option value="stock">Cantidad</option>
+            </select>
+          </label>
+          <button type="button" className="btn ghost" onClick={() => setDescending(!descending)}>
+            {descending ? '↓ Descendente' : '↑ Ascendente'}
+          </button>
         </div>
-      )}
+        <div className="row-actions">
+          <span className="muted" role="status">
+            {loading ? 'Cargando inventario…' : rows.length + ' de ' + inventory.length + ' productos'}
+          </span>
+          <button className="btn small ghost" type="button" onClick={() => {
+            setFilter('all');
+            setQuery('');
+            setOrder('recent');
+            setDescending(true);
+          }}>Limpiar filtros</button>
+        </div>
+        {!loading && !rows.length && !error && (
+          <p className="muted center">{inventory.length ? 'No hay coincidencias. Prueba con otros filtros.'
+            : 'Todavía no hay productos en el inventario de esta farmacia.'}</p>
+        )}
+        {rows.length > 0 && (
+          <div className="table-wrap">
+            <table aria-label="Inventario de la farmacia">
+              <thead>
+                <tr>
+                  <th>Producto</th><th>EAN</th><th>Stock</th><th>Precio</th>
+                  <th>Actualizado</th><th aria-label="Acciones" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(item => {
+                  const product = productsById.get(item.productId);
+                  const badge = stockBadge(item.stock);
+                  return (
+                    <tr key={item.id}>
+                      <td>{product?.name ?? item.productId}</td>
+                      <td className="mono">{product?.ean ?? '—'}</td>
+                      <td><span className={'badge ' + badge.tone}>{badge.text}</span></td>
+                      <td>{euros.format(item.price)}</td>
+                      <td>{new Date(item.updatedAt).toLocaleString('es-ES')}</td>
+                      <td>
+                        <button className="btn small ghost" type="button" disabled={busy}
+                          aria-label={'Editar ' + (product?.name ?? item.productId)}
+                          onClick={() => selectProduct(item.productId)}>Editar</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
