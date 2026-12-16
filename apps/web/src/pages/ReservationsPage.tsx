@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePharmacyEvents } from '../hooks/usePharmacyEvents';
+import { filterGroups } from '../lib/panel';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -72,6 +73,10 @@ export default function ReservationsPage() {
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [order, setOrder] = useState('desc');
+  const visible = filterGroups(groups, query, filter, order, now);
 
   const canPickup = user?.role === 'PHARMACY' || user?.role === 'ADMIN';
   const isClient = user?.role === 'CLIENT';
@@ -276,6 +281,29 @@ export default function ReservationsPage() {
         </div>
       )}
 
+      <div className="card row-actions">
+        <label>Buscar producto<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
+        <label>Estado de la reserva
+          <select value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">Todas</option>
+            <option value="CONFIRMED">Activas</option>
+            <option value="urgent">Caducan en 5 minutos o menos</option>
+            <option value="PICKED_UP">Recogidas total o parcialmente</option>
+            <option value="CANCELLED">Canceladas</option>
+            <option value="EXPIRED">Caducadas</option>
+          </select>
+        </label>
+        <label>Fecha de creación
+          <select value={order} onChange={e => setOrder(e.target.value)}>
+            <option value="desc">Más recientes primero</option>
+            <option value="asc">Más antiguas primero</option>
+          </select>
+        </label>
+        <button type="button" className="btn ghost" onClick={() => {
+          setQuery(''); setFilter(''); setOrder('desc');
+        }}>Limpiar filtros</button>
+        <span role="status">{visible.length} de {groups.length} reservas</span>
+      </div>
       {loading ? (
         <p className="muted">Cargando reservas…</p>
       ) : groups.length === 0 ? (
@@ -288,7 +316,8 @@ export default function ReservationsPage() {
           )}
         </div>
       ) : (
-        groups.map((group) => {
+        !visible.length ? <p className="card">No hay reservas con estos filtros.</p> :
+        visible.map((group) => {
           const activeItems = group.items.filter((item) => isActiveItem(item.status));
           const hasActive = activeItems.length > 0;
           const remainingMs = new Date(group.expiresAt).getTime() - now;

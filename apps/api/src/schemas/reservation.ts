@@ -6,7 +6,8 @@ export const reservationGroupCreateSchema = z.object({
     .array(
       z.object({
         productId: z.uuid(),
-        quantity: z.number().int().min(1)
+        quantity: z.number().int().min(1),
+        expectedPrice: z.number().min(0).max(99999999.99).multipleOf(0.01).optional()
       })
     )
     .min(1)

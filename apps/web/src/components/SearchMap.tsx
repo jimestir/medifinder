@@ -160,6 +160,7 @@ export function SearchMap({
                       <span className="map-product-meta">
                         {item.price.toFixed(2)} €
                         {item.bestPrice && <span className="badge ok">Mejor precio</span>}
+                        {!!item.savings && <small>Ahorras {item.savings.toFixed(2).replace('.', ',')} € frente al máximo con stock de esta búsqueda.</small>}
                         <span className={`badge ${badge.tone}`}>{badge.text}</span>
                         {item.requiresPrescription && (
                           <span className="badge warn">Requiere receta</span>

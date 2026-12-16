@@ -12,6 +12,7 @@ interface CartContextValue {
   removeItem: (pharmacyId: string, productId: string) => void;
   clearPharmacy: (pharmacyId: string) => void;
   clearAll: () => void;
+  refreshOffer: (pharmacyId: string, offer: Pick<CartItem,'productId'|'price'|'stock'>) => void;
   byPharmacy: Map<string, CartItem[]>;
 }
 
@@ -88,6 +89,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.filter((item) => item.pharmacyId !== pharmacyId));
   }, []);
 
+  const refreshOffer = useCallback((pharmacyId: string, offer: Pick<CartItem,'productId'|'price'|'stock'>) => {
+    setItems(prev => prev.map(item => item.pharmacyId === pharmacyId && item.productId === offer.productId
+      ? { ...item, price: offer.price, stock: offer.stock } : item));
+  }, []);
   const clearAll = useCallback(() => setItems([]), []);
 
   const byPharmacy = useMemo(() => {
@@ -108,10 +113,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQuantity,
       removeItem,
       clearPharmacy,
-      clearAll,
+      clearAll, refreshOffer,
       byPharmacy,
     }),
-    [items, addItem, setQuantity, removeItem, clearPharmacy, clearAll, byPharmacy],
+    [items, addItem, setQuantity, removeItem, clearPharmacy, clearAll, refreshOffer, byPharmacy],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

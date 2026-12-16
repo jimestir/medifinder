@@ -12,7 +12,7 @@ export function listReservationGroups(): Promise<ReservationGroup[]> {
 
 export function createReservationGroup(input: {
   pharmacyId: string;
-  items: Array<{ productId: string; quantity: number }>;
+  items: Array<{ productId: string; quantity: number; expectedPrice: number }>;
 }): Promise<ReservationGroup> {
   return apiFetch<ReservationGroup>('/api/reservations/groups', {
     method: 'POST',

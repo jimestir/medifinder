@@ -65,22 +65,28 @@ export const prismaSearchRepository: SearchRepository = {
     // Compara cada producto con todas sus ofertas disponibles, incluso en otras páginas.
     const productIds = [...new Set(rows.filter(row => row.stock > 0).map(row => row.product.id))];
     const minima = new Map<string, number>();
+    const maxima = new Map<string, number>();
     if (productIds.length && !filters.pharmacyId) {
       const groups = await prisma.inventory.groupBy({
         by: ['productId'],
         where: { ...buildWhere({ ...filters, inStock: true }), productId: { in: productIds } },
         _min: { price: true },
+        _max: { price: true },
         _count: { _all: true }
       });
       for (const group of groups) {
         if (group._count._all > 1 && group._min.price != null) {
           minima.set(group.productId, Number(group._min.price));
+          if (group._max?.price != null) maxima.set(group.productId, Number(group._max.price));
         }
       }
     }
 
     return rows.map((row) => ({
       bestPrice: row.stock > 0 && minima.get(row.product.id) === Number(row.price),
+      ...(row.stock > 0 && maxima.has(row.product.id) && minima.get(row.product.id) === Number(row.price)
+        ? { savings: Math.max(0, Math.round(maxima.get(row.product.id)! * 100) - Math.round(Number(row.price) * 100)) / 100 }
+        : {}),
       productId: row.product.id,
       productName: row.product.name,
       productEan: row.product.ean,

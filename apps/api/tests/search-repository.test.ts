@@ -72,6 +72,14 @@ describe('prismaSearchRepository', () => {
     expect(rows.map(row => row.bestPrice)).toEqual([true, true, false, false]);
   });
 
+  it('computes savings in cents only for available minima across pages', async () => {
+    findMany.mockResolvedValue([databaseRow, { ...databaseRow, stock: 0 }, { ...databaseRow, price: 5 }]);
+    groupBy.mockResolvedValue([{ productId: 'product-1', _min: { price: 4.5 }, _max: { price: 5.13 }, _count: { _all: 3 } }]);
+    const rows = await prismaSearchRepository.search(baseFilters);
+    expect(rows.map(r => r.savings)).toEqual([0.63, undefined, undefined]);
+    expect(groupBy.mock.calls[0][0]._max).toEqual({ price: true });
+  });
+
   it('maps database rows to SearchResultRow', async () => {
     findMany.mockResolvedValue([databaseRow]);
 

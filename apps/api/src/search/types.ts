@@ -23,6 +23,7 @@ export interface SearchResultRow {
   updatedAt: string;
   price: number;
   bestPrice: boolean;
+  savings?: number;
   lat: number | null;
   lng: number | null;
 }

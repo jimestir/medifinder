@@ -364,6 +364,7 @@ export default function HomePage() {
                     <td>
                       {row.price.toFixed(2)} €
                       {row.bestPrice && <span className="badge ok badge-inline">Mejor precio</span>}
+                      {!!row.savings && <div><small>Ahorras {row.savings.toFixed(2).replace('.', ',')} € frente a la oferta más cara con stock de esta búsqueda.</small></div>}
                     </td>
                     <td>
                       <button

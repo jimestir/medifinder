@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePharmacyEvents } from '../hooks/usePharmacyEvents';
+import { inventoryCsv } from '../lib/panel';
+import { listReservationGroups } from '../lib/reservations';
+import InventorySummary from '../components/InventorySummary';
+import type { ReservationGroup } from '../types';
 import { ApiError, apiFetch } from '../lib/api';
 import { inventoryDraft, visibleInventory, type StockFilter, type InventoryOrder } from '../lib/inventory';
 import { LOW_STOCK_LIMIT, stockBadge } from '../lib/stock';
@@ -10,6 +15,24 @@ const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR
 
 export default function InventoryPage() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [groups, setGroups] = useState<ReservationGroup[] | null>(null);
+  const [syncError, setSyncError] = useState(false);
+  const revision = useRef(0);
+  const refresh = useCallback(async () => {
+    const ticket = ++revision.current;
+    const [items, reservations] = await Promise.allSettled([
+      apiFetch<InventoryItem[]>('/api/inventory'), listReservationGroups()
+    ]);
+    if (ticket !== revision.current) return;
+    if (items.status === 'fulfilled') setInventory(items.value);
+    setSyncError(items.status === 'rejected' || reservations.status === 'rejected');
+    setGroups(reservations.status === 'fulfilled' ? reservations.value : null);
+  }, []);
+  const { state, reconnect } = usePharmacyEvents(true, refresh, refresh);
+  useEffect(() => {
+    const timer = setInterval(refresh, state === 'open' ? 60000 : 15000);
+    return () => clearInterval(timer);
+  }, [state, refresh]);
   const [products, setProducts] = useState<Product[]>([]);
   const [editor, setEditor] = useState(empty);
   const [query, setQuery] = useState('');
@@ -19,7 +42,7 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [conflict, setConflict] = useState(false);
+  const [rejected, setConflict] = useState(false);
   const [message, setMessage] = useState('');
   const form = useRef<HTMLFormElement>(null);
 
@@ -27,19 +50,25 @@ export default function InventoryPage() {
   const rows = useMemo(() => visibleInventory(inventory, productsById, query, filter, order, descending),
     [inventory, productsById, query, filter, order, descending]);
   const initial = inventoryDraft(editor.productId, inventory);
-  const dirty = initial.stock !== editor.stock || initial.price !== editor.price;
+  const conflict = rejected || (!!editor.productId && initial.version !== editor.version && !saving);
+  const dirty = initial.stock !== editor.stock || initial.price !== editor.price || conflict;
+  function exportRows() {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([inventoryCsv(rows, productsById)], { type: 'text/csv;charset=utf-8' }));
+    link.download = 'inventario.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
   const editing = editor.version !== undefined;
   const busy = loading || saving;
 
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([
-      apiFetch<InventoryItem[]>('/api/inventory', options),
-      apiFetch<Product[]>('/api/products', options)
-    ]).then(([items, catalog]) => {
+    apiFetch<Product[]>('/api/products', options).then(async catalog => {
       if (controller.signal.aborted) return;
-      setInventory(items);
+      await refresh();
+      if (controller.signal.aborted) return;
       setProducts(catalog);
     }).catch(() => {
       if (!controller.signal.aborted) setError('No se pudo cargar el inventario. Recarga la página para volver a intentarlo.');
@@ -47,7 +76,7 @@ export default function InventoryPage() {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, []);
+  }, [refresh]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -75,6 +104,7 @@ export default function InventoryPage() {
     setLoading(true);
     try {
       const current = await apiFetch<InventoryItem[]>('/api/inventory');
+      revision.current++;
       setInventory(current);
       setEditor(inventoryDraft(editor.productId, current));
       setConflict(false);
@@ -101,6 +131,7 @@ export default function InventoryPage() {
         body: JSON.stringify({ productId: editor.productId, stock, price, version: editor.version })
       });
       setInventory(previous => [saved, ...previous.filter(item => item.productId !== saved.productId)]);
+      void refresh();
       setEditor(empty);
       const name = productsById.get(saved.productId)?.name ?? 'Producto';
       setMessage(editing ? 'Se han guardado los cambios de «' + name + '».'
@@ -108,7 +139,7 @@ export default function InventoryPage() {
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setConflict(true);
-        setError('El inventario ha cambiado desde que lo abriste. Tu borrador sigue visible y no se ha guardado.');
+        void refresh();
       } else {
         setError('No se pudo guardar el producto. Comprueba los datos y vuelve a intentarlo.');
       }
@@ -126,6 +157,15 @@ export default function InventoryPage() {
           <p className="muted">Selecciona un producto del catálogo para añadirlo o modificar su stock y precio.</p>
         </div>
       </div>
+      <div className="row-actions">
+        <span className="muted" role="status">{syncError ? 'No se pudieron actualizar todos los datos.'
+          : state === 'open' ? 'Actualización en directo' : 'Comprobación cada 15 segundos'}</span>
+        <button type="button" className="btn small ghost" onClick={() => {
+          if (state !== 'open') reconnect();
+          void refresh();
+        }}>Actualizar</button>
+      </div>
+      {!loading && <InventorySummary rows={inventory} groups={groups} />}
       <form className="card stack inventory-editor" ref={form} onSubmit={save}>
         <h2>{editing ? 'Editar producto' : 'Añadir producto'}</h2>
         <div className="inventory-fields">
@@ -154,6 +194,9 @@ export default function InventoryPage() {
               onChange={event => setEditor({ ...editor, price: event.target.value })} />
           </label>
         </div>
+        {conflict && <div className="alert error" role="alert">
+          El inventario ha cambiado desde que lo abriste. Tu borrador sigue visible y no se ha guardado.
+        </div>}
         {error && <div className="alert error" role="alert">{error}</div>}
         {message && <div className="alert ok" role="status">{message}</div>}
         <div className="row-actions">
@@ -216,6 +259,8 @@ export default function InventoryPage() {
             setOrder('recent');
             setDescending(true);
           }}>Limpiar filtros</button>
+          <button type="button" className="btn small ghost" disabled={busy || !rows.length}
+            onClick={exportRows}>Exportar CSV ({rows.length})</button>
         </div>
         {!loading && !rows.length && !error && (
           <p className="muted center">{inventory.length ? 'No hay coincidencias. Prueba con otros filtros.'
