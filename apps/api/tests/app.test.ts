@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import type { SearchResultRow } from '../src/search/types.js';
 
 const results: SearchResultRow[] = [
@@ -26,6 +27,25 @@ afterEach(() => {
 });
 
 describe('createApp', () => {
+  it('allows only the configured site and preview to read search results', async () => {
+    const previous = env.CORS_ORIGIN;
+    try {
+      env.CORS_ORIGIN = 'https://site.example, https://preview.example/';
+      const app = createApp({ searchRepository: { search: async () => results } });
+      for (const origin of ['https://site.example', 'https://preview.example']) {
+        await request(app).get('/api/search').set('Origin', origin)
+          .expect('Access-Control-Allow-Origin', origin).expect(200);
+        await request(app).options('/api/search').set('Origin', origin)
+          .set('Access-Control-Request-Method', 'GET')
+          .expect('Access-Control-Allow-Origin', origin).expect(204);
+      }
+      const other = await request(app).get('/api/search').set('Origin', 'https://other.example');
+      expect(other.headers['access-control-allow-origin']).toBeUndefined();
+    } finally {
+      env.CORS_ORIGIN = previous;
+    }
+  });
+
   it('mounts GET /api/search with the injected repository', async () => {
     const search = vi.fn(async () => results);
     const app = createApp({ searchRepository: { search } });
